@@ -7,7 +7,7 @@ import { createSelectionService } from './src/host/service.mjs'
 import { dataDirectory } from './src/shared/paths.mjs'
 
 export const name = 'dsh-selection'
-export const inject = ['webServer', 'connection']
+export const inject = ['webServer']
 
 /**
  * @param {any} ctx Cordis Host context.
@@ -40,7 +40,10 @@ export function apply(ctx, config = {}) {
     () => ctx.webServer.register({
       kind: 'prefix',
       path: ROUTE,
-      handler: createHttpHandler(service, { log, connection: ctx.connection }),
+      // DSH's WebServer authenticates every route by default; ask for it explicitly so a
+      // future route policy change cannot quietly make the settings API public.
+      auth: 'required',
+      handler: createHttpHandler(service, { log }),
     }),
     'dsh-selection: http routes',
   )

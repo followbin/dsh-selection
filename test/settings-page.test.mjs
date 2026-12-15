@@ -236,7 +236,7 @@ function fakeLlm() {
   return llm
 }
 
-function createHost({ dataDir, llm, desktop, platform, connection }) {
+function createHost({ dataDir, llm, desktop, platform }) {
   const worker = fakeWorker()
   const opened = []
   // The screen-recording probe a fresh process would run, answering what the test sets.
@@ -266,7 +266,7 @@ function createHost({ dataDir, llm, desktop, platform, connection }) {
         return unsubscribe()
       }
     },
-  }, { log, connection })
+  }, { log })
 
   const requests = []
   const rules = []
@@ -383,10 +383,10 @@ function createHost({ dataDir, llm, desktop, platform, connection }) {
 
 const pages = []
 
-async function openPage({ language = 'zh', desktop = true, platform = 'darwin', settings, connection, before, props } = {}) {
+async function openPage({ language = 'zh', desktop = true, platform = 'darwin', settings, before, props } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), 'dsh-selection-page-'))
   const llm = fakeLlm()
-  const host = createHost({ dataDir, llm, desktop, platform, connection })
+  const host = createHost({ dataDir, llm, desktop, platform })
   if (settings) host.service.saveSettings(settings)
   before?.(host, llm)
   const clock = createClock()
@@ -807,7 +807,7 @@ describe('loading', () => {
     assert.equal(offline.$('.dss-error').textContent, offline.t('status.offline') + 'Failed to fetch')
     assert.equal(offline.$$('.dss-section').length, 0)
 
-    const signedOut = await openPage({ connection: { requestRejection: () => 401 } })
+    const signedOut = await openPage({ before: (host) => host.respond('GET', '/state', 401, { error: 'unauthorized' }) })
     assert.equal(signedOut.$('.dss-error').textContent, signedOut.t('status.offline') + 'unauthorized')
   })
 

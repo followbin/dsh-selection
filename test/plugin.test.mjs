@@ -28,7 +28,6 @@ function fakeContext() {
         return () => { route.unmounted = true }
       },
     },
-    connection: { requestRejection: () => undefined },
     listeners: {},
     on(name, listener) {
       ctx.listeners[name] = listener
@@ -67,7 +66,7 @@ async function get(route, path, method = 'GET') {
 describe('plugin entry', () => {
   test('declares its name and the DSH services it needs', () => {
     assert.equal(plugin.name, 'dsh-selection')
-    assert.deepEqual(plugin.inject, ['webServer', 'connection'])
+    assert.deepEqual(plugin.inject, ['webServer'])
   })
 
   test('the plugin icon, the sidebar entry and the mini toolbar draw the same mark', () => {
@@ -88,6 +87,7 @@ describe('plugin entry', () => {
     assert.equal(ctx.routes.length, 1)
     assert.equal(ctx.routes[0].kind, 'prefix')
     assert.equal(ctx.routes[0].path, ROUTE)
+    assert.equal(ctx.routes[0].auth, 'required')
     const { status, json } = await get(ctx.routes[0], '/api/state')
     assert.equal(status, 200)
     assert.equal(json.status.supported, false, 'plain Node is not DSH Desktop')

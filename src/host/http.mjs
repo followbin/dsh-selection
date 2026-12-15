@@ -1,7 +1,7 @@
 // HTTP API for the settings page, mounted on DSH's web server under /dsh-selection.
-// DSH's `connection` service is the gate: it fences Host/Origin (cross-site calls, DNS rebinding) and
-// requires the signed-in browser session, the same check DSH's own routes run. Writes must be JSON,
-// which keeps simple cross-site form posts out even before that check.
+// DSH's WebServer admits the route before this handler runs: it checks Host/Origin and the signed-in
+// browser session through the active connection service. Writes must be JSON, and cross-site fetch
+// metadata is refused on top of that admission, which also keeps simple cross-site form posts out.
 import { BadRequest } from './service.mjs'
 
 export const ROUTE = '/dsh-selection'
@@ -9,21 +9,17 @@ const MAX_BODY_BYTES = 256 * 1024
 /** A screenshot action's trial image arrives inline as base64; a Retina screenshot is a few megabytes. */
 const MAX_IMAGE_BODY_BYTES = 16 * 1024 * 1024
 const KEEPALIVE_MS = 25_000
-const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
 /**
  * @param {ReturnType<import('./service.mjs').createSelectionService>} service
  * @param {{
  *   log: (level: string, message: string, fields?: object) => void,
- *   connection?: { requestRejection: (req: import('node:http').IncomingMessage) => number | undefined },
- * }} options Without `connection` (tests, the dev runner) only loopback same-origin requests pass.
+ * }} options
  */
-export function createHttpHandler(service, { log, connection }) {
+export function createHttpHandler(service, { log }) {
   return async function handle(req, res) {
     const url = new URL(req.url ?? '/', 'http://localhost')
     const path = url.pathname.slice(ROUTE.length) || '/'
-    const status = connection ? connection.requestRejection(req) : localRejection(req)
-    if (status !== undefined) return sendJson(res, status, { error: status === 401 ? 'unauthorized' : 'forbidden' })
     if (browserRejection(req)) return sendJson(res, 403, { error: 'forbidden' })
     const writes = req.method === 'POST' || req.method === 'PUT'
     if (writes && !isJson(req)) return sendJson(res, 415, { error: 'expected application/json' })
@@ -99,13 +95,6 @@ export function browserRejection(req) {
   } catch {
     return true
   }
-}
-
-/** Fallback gate when DSH's connection service is absent: loopback only. */
-export function localRejection(req) {
-  const host = typeof req.headers.host === 'string' ? req.headers.host : ''
-  const hostname = host.startsWith('[') ? host.slice(0, host.indexOf(']') + 1) : host.split(':')[0].toLowerCase()
-  return LOOPBACK_HOSTS.has(hostname) ? undefined : 403
 }
 
 function isJson(req) {

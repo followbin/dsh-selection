@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { Readable } from 'node:stream'
 import { describe, test } from 'node:test'
-import { browserRejection, createHttpHandler, localRejection } from '../src/host/http.mjs'
+import { browserRejection, createHttpHandler } from '../src/host/http.mjs'
 import { BadRequest } from '../src/host/service.mjs'
 
 function request({ method = 'GET', url = '/dsh-selection/api/state', headers = {}, body }) {
@@ -32,36 +32,24 @@ const fakeService = (overrides = {}) => ({
   ...overrides,
 })
 
-async function call(service, options, connection) {
+async function call(service, options) {
   const res = response()
-  await createHttpHandler(service, { log: () => {}, connection })(request(options), res)
+  await createHttpHandler(service, { log: () => {} })(request(options), res)
   return { ...res, json: res.body ? JSON.parse(res.body) : null }
 }
 
 describe('request gates', () => {
-  test("DSH's connection service decides first", async () => {
-    let touched = false
-    const service = fakeService({ getState: () => { touched = true; return {} } })
-    const unauthorized = await call(service, {}, { requestRejection: () => 401 })
-    assert.equal(unauthorized.status, 401)
-    assert.equal(touched, false)
-    const allowed = await call(fakeService(), { headers: { host: 'dsh.example.com' } }, { requestRejection: () => undefined })
-    assert.equal(allowed.status, 200, 'a remote Host admitted by DSH is not second-guessed')
-  })
-
-  test('without the connection service only loopback passes', () => {
-    assert.equal(localRejection({ headers: { host: '127.0.0.1:4100' } }), undefined)
-    assert.equal(localRejection({ headers: { host: 'localhost:4100' } }), undefined)
-    assert.equal(localRejection({ headers: { host: '[::1]:4100' } }), undefined)
-    assert.equal(localRejection({ headers: { host: 'evil.example:4100' } }), 403)
-  })
-
   test('cross-site browser requests are refused even when admitted', async () => {
     assert.equal(browserRejection({ headers: { host: '127.0.0.1:4100', 'sec-fetch-site': 'cross-site' } }), true)
     assert.equal(browserRejection({ headers: { host: '127.0.0.1:4100', origin: 'https://evil.example' } }), true)
     assert.equal(browserRejection({ headers: { host: '127.0.0.1:4100', origin: 'http://127.0.0.1:4100', 'sec-fetch-site': 'same-origin' } }), false)
-    const res = await call(fakeService(), { method: 'PUT', url: '/dsh-selection/api/settings', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'cross-site' }, body: '{}' }, { requestRejection: () => undefined })
+    const res = await call(fakeService(), { method: 'PUT', url: '/dsh-selection/api/settings', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'cross-site' }, body: '{}' })
     assert.equal(res.status, 403)
+  })
+
+  test('requests admitted by DSH from a remote Host are not second-guessed', async () => {
+    const res = await call(fakeService(), { headers: { host: 'dsh.example.com' } })
+    assert.equal(res.status, 200)
   })
 })
 

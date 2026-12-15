@@ -92,7 +92,7 @@ Settings page ↔ Host: `GET /api/state`, `/api/models`, `/api/usage`, `/api/cap
 
 **Window events are pumped from a Node timer.** macOS requires window work on the main thread; `@webviewjs/webview` exposes `pumpEvents()`, called every 16 ms while visible and every 250 ms while hidden.
 
-**The settings page reaches the Host through DSH's own web server, behind DSH's own gate.** Routes registered on `webServer` are not authenticated by default, so every request first goes through `ctx.connection.requestRejection(req)`, the check DSH's built-in routes use: a Host/Origin fence against cross-site calls and DNS rebinding, plus the signed-in browser session. Cross-site fetch metadata is refused on top of that, writes must be JSON, and settings are saved as patches so the page never overwrites a change made from the toolbar meanwhile.
+**The settings page reaches the Host through DSH's own web server, behind DSH's own gate.** The route declares `auth: 'required'`, so DSH's WebServer admits every request before the plugin handler runs: it checks Host/Origin against cross-site calls and DNS rebinding and requires the signed-in browser session, the same gate DSH's built-in routes use. Cross-site fetch metadata is refused on top of that, writes must be JSON, and settings are saved as patches so the page never overwrites a change made from the toolbar meanwhile.
 
 ## Where coordinates come from
 
