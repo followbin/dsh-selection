@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.3 (2026-12-15)
+
+- Trimmed the npm keywords to the most relevant terms.
+
 ## 0.3.2 (2026-12-15)
 
 - Works with DSH 0.3 again: the settings page now relies on DSH WebServer's route authentication instead of the removed `connection.requestRejection` gate, so opening it no longer fails with HTTP 400.
