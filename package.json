@@ -6,6 +6,9 @@
     "dsh",
     "dsh-plugin",
     "deepseek-harness",
+    "跨平台",
+    "windows",
+    "mac",
     "selection",
     "translate",
     "popclip",
@@ -73,7 +76,8 @@
     "@koromix/koffi-win32-x64": "3.3.6"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=24",
+    "dsh": "^0.3.0-rc.2"
   },
   "dsh": {
     "bundle": {

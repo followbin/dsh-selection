@@ -4,6 +4,8 @@
 
 **Select text or capture part of the screen, and let AI work on it right there.** Translate, explain, summarize, extract text or answer a question; the answer appears where you are, and you can keep asking. It uses the models you already set up in DeepSeek Harness (DSH), so there is no extra API key.
 
+**Cross-platform: supports macOS 14+ and Windows 10/11.**
+
 ## Selection: select, then ask
 
 ![Select a passage in a note, choose Explain, then ask "Give me an everyday example"](docs/images/en/walkthrough.gif)
@@ -31,7 +33,7 @@
 
 ## Install
 
-You need DSH Desktop 0.2.2 or later, on macOS 14 or later or Windows 10/11. The screenshots show DSH in Chinese; the English interface is laid out the same way.
+You need DSH Desktop 0.3.0-rc.2 or later. The screenshots show DSH in Chinese; the English interface is laid out the same way.
 
 1. In DSH, open **Plugins** in the sidebar, click **Add plugin**, enter `@followbin/dsh-selection` and click **Install**.
 
