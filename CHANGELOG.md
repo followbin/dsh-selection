@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2 (2026-12-15)
+
+- Works with DSH 0.3 again: the settings page now relies on DSH WebServer's route authentication instead of the removed `connection.requestRejection` gate, so opening it no longer fails with HTTP 400.
+
 ## 0.3.1 (2026-11-24)
 
 - macOS screen recording is read anew whenever a capture cannot start, so a permission removed while DSH runs is noticed at once instead of the capture silently doing nothing. A press without it shows the system prompt if the permission was never answered, and otherwise opens the Screen & System Audio Recording pane; before, only the first press of a session asked, and the settings page button opened a pane where DSH was not listed yet. macOS answers each process from what it first read, so a short-lived process does the reading.
