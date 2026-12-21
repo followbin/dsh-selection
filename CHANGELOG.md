@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.4 (2026-12-21)
+
+- README (both languages), npm description and plugin metadata now lead with custom instructions: your own skills for selection and your own actions for screenshots, plus Ask.
+- README: added the `dsh plugin --profile desktop add @followbin/dsh-selection` command-line install line.
+
 ## 0.3.3 (2026-12-15)
 
 - Trimmed the npm keywords to the most relevant terms.

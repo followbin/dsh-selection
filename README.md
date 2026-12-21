@@ -2,7 +2,7 @@
 
 [中文](README.zh-CN.md) · a [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin · `@followbin/dsh-selection`
 
-**Select text or capture part of the screen, and let AI work on it right there.** Translate, explain, summarize, extract text or answer a question; the answer appears where you are, and you can keep asking. It uses the models you already set up in DeepSeek Harness (DSH), so there is no extra API key.
+**Select text or capture part of the screen, and let your own instructions run on it.** Translate, explain, summarize, extract text, ask or follow up; the answer appears where you are. Save the instructions you use often as your own skills — separate custom actions for selection and screenshots, one click each. It uses the models you already set up in DeepSeek Harness (DSH), so there is no extra API key.
 
 **Cross-platform: supports macOS 14+ and Windows 10/11.**
 
@@ -12,7 +12,7 @@
 
 - **Select text in any app** and a toolbar appears next to it: Translate, Summarize, Explain, Ask DSH, Polish, Read aloud, Copy, Search.
 - **Answers stream in place**, with a box underneath for follow-ups that keep the context ("more formal", "give an example").
-- **One instruction makes a new skill**: give it a name, pick an icon, write what it should do.
+- **Custom instructions**: one instruction makes a new skill — give it a name, pick an icon, write what it should do, and it becomes a button of its own.
 - It never takes focus and floats above full-screen apps; the mini mode shrinks it to a single icon.
 
 ## Screenshot: capture, then ask
@@ -21,7 +21,7 @@
 
 - **⌥D (Alt+D on Windows) captures a region of any display** for a model that reads images:
   - **Extract text** from pictures, scans and screen shares, with tables kept in rows and columns, ready to paste into a spreadsheet;
-  - **Translate**, **Explain** (errors, charts, interfaces) or **Ask** anything; add your own screenshot actions too.
+  - **Translate**, **Explain** (errors, charts, interfaces) or **Ask** anything; write your own screenshot instructions too, each becomes a button of its own.
 - **Mark what matters, then ask**: boxes, arrows and other annotations go to the model with the image.
 - **The answer opens beside the capture**, with follow-ups, copy and pin.
 - It is a complete capture tool as well: annotate, copy, save, or pin the capture on screen.
@@ -30,6 +30,14 @@
   <img src="docs/images/en/capture-explain.png" alt="A stack trace in a terminal, explained: order.items is undefined, with the fix" width="49%">
   <img src="docs/images/en/capture-ocr.png" alt="A table in a screen share, with Extract text giving its rows and columns" width="49%">
 </p>
+
+## Custom instructions
+
+When the built-in actions are not enough, write your own instruction:
+
+- **Selection skills**: in the Selection tab of the settings, click **New skill**, then give it a name and an icon and write the instruction — for example "rewrite this as a casual social post", "pull out every name, place and date", or "translate into Japanese, keeping technical terms". Up to 30, each can be reordered and switched on or off. Write `{{text}}` in the instruction to choose where the selected text goes.
+- **Screenshot actions**: in the Screenshot tab, click **New action** and write what the model should do with the capture — for example "turn the table in this image into Markdown" or "what is wrong with the colours in this design". Up to 12, and each can be tried on an image before saving.
+- **Ask**: nothing to save — click **Ask DSH** on a selection or **Ask** after a capture and type the instruction for this one time.
 
 ## Install
 
@@ -52,6 +60,12 @@ Then select some text in any app, or press ⌥D. Settings are under **Selection 
 - **Updating**: open the plugin under **Plugins**; when **Versions** lists a new one, click **Update**.
 - **Newest code from GitHub**: enter `https://github.com/followbin/dsh-selection` in step 1. Such a copy has no **Versions** section; to update it, uninstall and install again.
 - Settings and usage live in `~/.dsh/selection`, so uninstalling keeps them.
+
+Or install from the command line (desktop profile):
+
+```bash
+dsh plugin --profile desktop add @followbin/dsh-selection
+```
 
 ## Permissions (macOS)
 

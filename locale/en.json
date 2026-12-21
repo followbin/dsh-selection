@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Selection + Screenshot",
-    "description": "Select text or capture a region of the screen in any app, and let DSH translate, summarize, explain, extract or answer about it; captures can be annotated, pinned and saved."
+    "description": "Select text or capture a region of the screen in any app, and run your own instructions on it with DSH: translate, summarize, explain, extract text or ask; captures can be annotated, pinned and saved."
   }
 }

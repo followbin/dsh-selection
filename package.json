@@ -1,7 +1,7 @@
 {
   "name": "@followbin/dsh-selection",
-  "version": "0.3.3",
-  "description": "Select text or capture a region of the screen in any app, and let DSH translate, summarize, explain, extract or answer about it. Captures can be annotated, pinned and saved.",
+  "version": "0.3.4",
+  "description": "Select text or capture a region of the screen in any app, and run your own instructions on it with DSH: translate, explain, extract or ask; custom skills for selection and screenshots. Captures can be annotated, pinned and saved.",
   "keywords": [
     "dsh",
     "dsh-plugin",
