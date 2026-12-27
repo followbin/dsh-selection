@@ -16,7 +16,7 @@ const ROUTE_CACHE_MS = 5 * 60_000
 
 export class ModelError extends Error {
   /**
-   * @param {'NO_LLM' | 'NO_MODEL' | 'MODEL_FAILED' | 'TRUNCATED' | 'EMPTY' | 'TIMEOUT'} code Stable code the UI translates.
+   * @param {'NO_LLM' | 'NO_MODEL' | 'MODEL_UNAVAILABLE' | 'MODEL_FAILED' | 'TRUNCATED' | 'EMPTY' | 'TIMEOUT'} code Stable code the UI translates.
    * @param {string} [detail] Provider message, shown as a secondary line.
    */
   constructor(code, detail = '') {
@@ -85,13 +85,17 @@ export function createModelClient({ getLlm, log }) {
     return routes
   }
 
-  /** The configured route if it still exists, otherwise DeepSeek Flash, otherwise the first route. */
+  /** Only Auto may switch providers. A temporarily missing model must not redirect selected text. */
   async function resolveRoute(settings, routes) {
     routes ??= await listRoutes()
-    if (routes.length === 0) throw new ModelError('NO_MODEL')
     const { provider, model } = settings.model
     const pick = (p, m) => routes.find((route) => route.provider === p && route.model === m)
-    if (provider && model && pick(provider, model)) return pick(provider, model)
+    if (provider || model) {
+      const selected = pick(provider, model)
+      if (!selected) throw new ModelError('MODEL_UNAVAILABLE')
+      return selected
+    }
+    if (routes.length === 0) throw new ModelError('NO_MODEL')
     for (const [p, m] of PREFERRED_ROUTES) if (pick(p, m)) return pick(p, m)
     return routes[0]
   }

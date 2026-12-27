@@ -341,12 +341,15 @@ export function createSelectionService({
       capture.invalidateModels()
     },
     async listModels() {
+      let routes = []
       try {
-        const routes = await model.listRoutes({ fresh: true })
-        const selected = routes.length ? await model.resolveRoute(settings.get()) : null
+        routes = await model.listRoutes({ fresh: true })
+        const current = settings.get()
+        const selected = routes.length || current.model.provider || current.model.model
+          ? await model.resolveRoute(current, routes) : null
         return { routes, selected }
       } catch (error) {
-        return { routes: [], selected: null, error: toFailure(error) }
+        return { routes, selected: null, error: toFailure(error) }
       }
     },
     /** Sends one short translation through the selected route; the settings page shows the outcome. */

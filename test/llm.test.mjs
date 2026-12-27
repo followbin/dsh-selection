@@ -29,13 +29,17 @@ const collect = async (iterable) => {
 }
 
 describe('model client', () => {
-  test('prefers DeepSeek Flash, honours an explicit route, falls back to the first one', async () => {
+  test('only Auto may fall back to Flash or another available route', async () => {
     const client = createModelClient({ getLlm: () => fakeLlm() })
     assert.deepEqual(await client.resolveRoute(settings).then(({ provider, model }) => [provider, model]), ['deepseek-account', 'deepseek-flash'])
     const chosen = normalizeSettings({ model: { provider: 'other', model: 'm1' } })
     assert.equal((await client.resolveRoute(chosen)).model, 'm1')
     const gone = normalizeSettings({ model: { provider: 'other', model: 'deleted' } })
-    assert.equal((await client.resolveRoute(gone)).model, 'deepseek-flash')
+    await assert.rejects(client.resolveRoute(gone), { code: 'MODEL_UNAVAILABLE' })
+    let prompted = false
+    const prompt = () => { prompted = true; return { system: '', user: 'private' } }
+    await assert.rejects(collect(client.stream({ settings: gone, prompt, signal: new AbortController().signal })), { code: 'MODEL_UNAVAILABLE' })
+    assert.equal(prompted, false)
     const plain = createModelClient({ getLlm: () => fakeLlm({ routes: { a: ['x'], b: ['y'] } }) })
     assert.equal((await plain.resolveRoute(settings)).model, 'x')
   })

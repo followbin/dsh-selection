@@ -119,6 +119,9 @@ describe('plugin entry', () => {
     assert.equal((await get(ctx.routes[0], '/api/models/test', 'POST')).json.route.model, 'deepseek-flash', 'still cached')
     ctx.listeners['llm/adapters-updated']()
     assert.equal((await get(ctx.routes[0], '/api/models/test', 'POST')).json.route.model, 'other-model')
+    ctx.llm = fakeLlm(['new-model'])
+    ctx.listeners['llm/models-updated']('deepseek-account')
+    assert.equal((await get(ctx.routes[0], '/api/models/test', 'POST')).json.route.model, 'new-model')
     for (const effect of ctx.effects.reverse()) await effect.dispose()
   })
 

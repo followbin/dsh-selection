@@ -116,6 +116,7 @@ window.__ModuleLoader__.load({
       'failure.NO_LLM': 'DSH 的模型服务还没就绪',
       'failure.NO_MODEL': '还没有可用的模型',
       'failure.MODEL_FAILED': '模型调用失败',
+      'failure.MODEL_UNAVAILABLE': '指定的划词模型不可用，请重新选择或稍后再试',
       'failure.TRUNCATED': '回答已达到输出上限，内容不完整，请缩短选区',
       'failure.EMPTY': '模型没有返回内容',
       'failure.TIMEOUT': '模型太久没有回应',
@@ -309,6 +310,7 @@ window.__ModuleLoader__.load({
       'failure.NO_LLM': 'DSH’s model service is not ready yet',
       'failure.NO_MODEL': 'No model is available',
       'failure.MODEL_FAILED': 'The model call failed',
+      'failure.MODEL_UNAVAILABLE': 'The selected model is unavailable. Choose another or try again later.',
       'failure.TRUNCATED': 'The reply reached the output limit. Try a shorter selection.',
       'failure.EMPTY': 'The model returned nothing',
       'failure.TIMEOUT': 'The model took too long to answer',
@@ -1141,7 +1143,7 @@ window.__ModuleLoader__.load({
 
     // ---------- Failures and usage ----------
 
-    const FAILURE_CODES = new Set(['NO_LLM', 'NO_MODEL', 'NO_VISION_MODEL', 'NO_ATTACHMENTS', 'MODEL_FAILED', 'TRUNCATED', 'EMPTY', 'TIMEOUT'])
+    const FAILURE_CODES = new Set(['NO_LLM', 'NO_MODEL', 'NO_VISION_MODEL', 'NO_ATTACHMENTS', 'MODEL_FAILED', 'MODEL_UNAVAILABLE', 'TRUNCATED', 'EMPTY', 'TIMEOUT'])
 
     /** The Host reports stable codes; people read the matching sentence, with the provider's words after it. */
     function failureText(t, failure) {
@@ -1487,7 +1489,8 @@ window.__ModuleLoader__.load({
             h('div', { className: 'dss-card' },
               h(Row, {
                 label: t('model.route'),
-                hint: models && models.error ? fill(t('model.error'), { error: failureText(t, models.error) })
+                hint: models?.error?.code === 'MODEL_UNAVAILABLE' ? failureText(t, models.error)
+                  : models && models.error ? fill(t('model.error'), { error: failureText(t, models.error) })
                   : models && models.routes.length === 0 ? t('model.none')
                     : models && models.selected ? fill(t('model.current'), { route: routeLabel(models.selected) }) : null,
               },
@@ -1501,6 +1504,8 @@ window.__ModuleLoader__.load({
                 },
               },
               h('option', { value: '' }, t('model.auto')),
+              selectedRoute && !models?.routes.some(route => route.provider === settings.model.provider && route.model === settings.model.model)
+                ? h('option', { value: selectedRoute, disabled: true }, settings.model.provider + ' / ' + settings.model.model) : null,
               (models ? models.routes : []).map((route) => h('option', { key: `${route.provider}/${route.model}`, value: `${route.provider}\u0000${route.model}` }, routeLabel(route)))),
               h('button', {
                 type: 'button', className: 'dss-button', disabled: modelTest && modelTest.running,

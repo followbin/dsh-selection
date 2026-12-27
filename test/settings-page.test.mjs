@@ -1363,6 +1363,17 @@ describe('models', () => {
     assert.equal(page.modelHint(), fill(page.t('model.current'), { route: 'DeepSeek 账号 · DeepSeek Flash' }))
   })
 
+  test('a missing model stays selected with a warning and can be changed back to Auto', async () => {
+    const page = await openPage({ settings: { model: { provider: 'other', model: 'missing' } } })
+    const select = page.control(page.t('model.route'))
+    assert.equal(select.value, 'other\u0000missing')
+    assert.equal(select.selectedOptions[0].disabled, true)
+    assert.equal(page.modelHint(), page.t('failure.MODEL_UNAVAILABLE'))
+    assert.ok(optionsOf(select).some(([value]) => value === 'openai\u0000gpt-x'))
+    await page.choose(select, '')
+    await page.expectSave({ model: { provider: '', model: '' } })
+  })
+
   test('choosing a route saves it and then reloads the current-route hint', async () => {
     const page = await openPage()
     await page.choose(page.control(page.t('model.route')), 'openai\u0000gpt-x')
