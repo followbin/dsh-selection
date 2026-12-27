@@ -7,6 +7,17 @@ const SCREEN_INSET = 6
 const GAP_PRECISE = 8
 const GAP_MOUSE = 18
 
+/** Translate global hook pixels using the overlay's display, including points outside the window. */
+export function logicalPoint(point, scale = 1) {
+  return { ...point, x: point.x / scale, y: point.y / scale, ...(point.top === undefined ? {} : { top: point.top / scale }) }
+}
+
+/** SetWindowPos uses virtual desktop pixels at the destination DPI. */
+export function physicalRect(rect, scale) {
+  const px = (value) => Math.round(value * scale)
+  return { x: px(rect.x), y: px(rect.y), width: px(rect.width), height: px(rect.height) }
+}
+
 /**
  * The top edge of a card, how tall it may grow, and whether it should fill that height at once. The
  * top edge stays put afterwards, so text being read never moves.

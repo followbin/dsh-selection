@@ -5,7 +5,7 @@ import { Application } from '@webviewjs/webview'
 import { dataDirectory } from '../shared/paths.mjs'
 import { createNativeWindowTweaks, plainOverlayWindow } from './native-window.mjs'
 import { pageHtml } from './page.mjs'
-import { fitWindow, place, roomBelow } from './placement.mjs'
+import { fitWindow, logicalPoint, place, roomBelow } from './placement.mjs'
 
 const PUMP_VISIBLE_MS = 16
 const PUMP_HIDDEN_MS = 250
@@ -77,6 +77,9 @@ export async function createOverlay({ onMessage, log }) {
   let mode = 'hidden'
   /** @type {Anchor | null} */
   let anchor = null
+  // anchor is in hook coordinates. All bounds, hit tests and layout share one display's scale.
+  let display = null
+  let appliedScale = null
   let placement = null
   let bounds = null
   // How tall the panel was last allowed to grow, and whether to fill that at once, as told to the page.
@@ -129,18 +132,18 @@ export async function createOverlay({ onMessage, log }) {
   const call = (fn, ...args) => webview.evaluateScript(`window.bar.${fn}(${args.map((arg) => JSON.stringify(arg)).join(',')})`)
 
   function screenAt(point) {
-    if (tweaks?.displayBoundsAt && process.platform === 'darwin') return tweaks.displayBoundsAt(point)
+    const native = tweaks?.displayBoundsAt?.(point)
+    if (native || process.platform === 'darwin') return native
     const monitor = win.getMonitorFromPoint(point.x, point.y)
     if (!monitor) return null
     const scale = monitor.scaleFactor || 1
-    return { x: monitor.position.x / scale, y: monitor.position.y / scale, width: monitor.size.width / scale, height: monitor.size.height / scale }
+    return { x: monitor.position.x / scale, y: monitor.position.y / scale, width: monitor.size.width / scale, height: monitor.size.height / scale, scale }
   }
 
   /** selection-hook reports physical pixels on Windows and points on macOS; layout works in points. */
   function toLogical(point) {
     if (process.platform !== 'win32') return point
-    const scale = win.getMonitorFromPoint(point.x, point.y)?.scaleFactor || 1
-    return { ...point, x: point.x / scale, y: point.y / scale, ...(point.top === undefined ? {} : { top: point.top / scale }) }
+    return logicalPoint(point, display?.scale)
   }
 
   function apply() {
@@ -149,18 +152,13 @@ export async function createOverlay({ onMessage, log }) {
     // to its right and below it.
     const origin = moved && bounds
       ? { x: bounds.x, y: bounds.y }
-      : { x: anchor.x - layout.primary.x, y: placement.top - layout.primary.y }
-    const screen = moved && bounds ? screenUnder(origin, layout) : screenAt(anchor)
-    const next = fitWindow({ origin, layout, screen })
-    if (bounds && Object.keys(next).every((key) => next[key] === bounds[key])) return
+      : { x: toLogical(anchor).x - layout.primary.x, y: placement.top - layout.primary.y }
+    const next = fitWindow({ origin, layout, screen: display })
+    const scale = display?.scale || 1
+    if (bounds && appliedScale === scale && Object.keys(next).every((key) => next[key] === bounds[key])) return
     bounds = next
-    overlayWindow.setBounds(bounds)
-  }
-
-  /** The screen under a window's header; a window dragged off every screen belongs to the selection's. */
-  function screenUnder(origin, layout) {
-    const header = { x: origin.x + layout.primary.x + layout.primary.width / 2, y: origin.y + layout.primary.y + 12 }
-    return screenAt(header) ?? screenAt(anchor)
+    appliedScale = scale
+    overlayWindow.setBounds(bounds, scale)
   }
 
   /** The panel scrolls inside instead of growing past its room, so the window never has to move. */
@@ -181,8 +179,10 @@ export async function createOverlay({ onMessage, log }) {
   function show(nextMode, minRoom) {
     mode = nextMode
     setPump(PUMP_VISIBLE_MS)
-    placement = place(anchor, minRoom, screenAt(anchor))
-    setRoom(placement.room, placement.fill)
+    if (!moved || !bounds) display = screenAt(anchor)
+    placement = place(toLogical(anchor), minRoom, display)
+    if (moved && bounds) setRoom(Math.max(minRoom, roomBelow(bounds.y + layoutOf[mode].primary.y, display)))
+    else setRoom(placement.room, placement.fill)
     apply()
     overlayWindow.showInactive()
   }
@@ -192,7 +192,7 @@ export async function createOverlay({ onMessage, log }) {
     configure: (toolbar) => call('configure', toolbar),
     /** @param {Anchor} point In selection-hook coordinates. */
     showBar(point) {
-      anchor = toLogical(point)
+      anchor = point
       moved = false
       drag = null
       call('showBar')
@@ -215,25 +215,30 @@ export async function createOverlay({ onMessage, log }) {
     /** Whether the panel has the keyboard, i.e. the user is typing into it. */
     isKey: () => Boolean(overlayWindow.inspect().isKey),
     /**
-     * Moves the window with the pointer. Points are the page's screen coordinates; only their
-     * difference from the start is used, so their origin does not matter.
+     * Preserve the grabbed offset in CSS pixels. Windows screenX/Y can jump at a DPI boundary,
+     * so use the native pointer for both the target monitor and the drag position there.
      * @param {'start' | 'move' | 'end'} phase
      */
     drag(phase, point) {
       if (!bounds || !Number.isFinite(point?.x) || !Number.isFinite(point?.y)) return
+      const cursor = tweaks?.cursorPosition?.() ?? point
       if (phase === 'start') {
-        drag = { x: point.x, y: point.y, bounds: { ...bounds } }
+        const start = toLogical(cursor)
+        drag = { x: start.x - bounds.x, y: start.y - bounds.y }
         moved = true
         return
       }
       if (!drag) return
-      bounds = { ...bounds, x: Math.round(drag.bounds.x + point.x - drag.x), y: Math.round(drag.bounds.y + point.y - drag.y) }
-      overlayWindow.setBounds(bounds)
+      display = screenAt(cursor) ?? display
+      const at = toLogical(cursor)
+      bounds = { ...bounds, x: Math.round(at.x - drag.x), y: Math.round(at.y - drag.y) }
+      appliedScale = display?.scale || 1
+      overlayWindow.setBounds(bounds, appliedScale)
       if (phase !== 'end') return
       drag = null
       // Dropped low, the panel still gets room for its answer and moves up as far as that needs.
       const layout = layoutOf[mode]
-      setRoom(Math.max(PANEL_MIN_ROOM, roomBelow(bounds.y + layout.primary.y, screenUnder(bounds, layout))))
+      setRoom(Math.max(PANEL_MIN_ROOM, roomBelow(bounds.y + layout.primary.y, display)))
       apply()
     },
     hide() {

@@ -110,6 +110,10 @@ describe('worker controller: showing the toolbar', () => {
     const nowhere = setup()
     nowhere.select({ posLevel: 1, mousePosEnd: { x: INVALID, y: INVALID } })
     assert.equal(nowhere.overlay.mode, 'hidden')
+    const incomplete = setup()
+    incomplete.select({ endBottom: { y: 420 } })
+    assert.equal(incomplete.overlay.named('showBar')[0][1].x, 500)
+    assert.equal(incomplete.overlay.named('showBar')[0][1].precise, false)
   })
 
   test('blank text, disabled apps, a disabled toolbar and the modifier trigger keep it hidden', () => {

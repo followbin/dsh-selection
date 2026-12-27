@@ -47,7 +47,8 @@ export function createController({
   let nextSelection = 0
   let nextRequest = 0
 
-  const valid = (point) => Boolean(point) && point.x !== positions.invalid && point.y !== positions.invalid
+  const valid = (point) => Number.isFinite(point?.x) && Number.isFinite(point?.y)
+    && point.x !== positions.invalid && point.y !== positions.invalid
 
   function configure(next) {
     config = next

@@ -1,12 +1,25 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { fitWindow, place, roomBelow } from '../src/worker/placement.mjs'
+import { fitWindow, logicalPoint, physicalRect, place, roomBelow } from '../src/worker/placement.mjs'
 
 const SCREEN = { x: 0, y: 0, width: 1470, height: 956 }
 const FLOOR = 956 - 6
 const selection = (top, bottom, precise = true) => ({ x: 700, y: bottom, top, precise })
 
 describe('placing the overlay', () => {
+  test('the target DPI places the card and converts pointer hits in the same coordinates', () => {
+    const anchor = { x: 3050, y: 830, top: 804, precise: true }
+    const right = { x: 1260, y: 0, width: 1600, height: 852, scale: 2 }
+    const point = logicalPoint(anchor, right.scale)
+    assert.deepEqual(point, { x: 1525, y: 415, top: 402, precise: true })
+    const rect = { x: point.x, y: place(point, 40, right).top, width: 200, height: 40 }
+    assert.deepEqual(physicalRect(rect, right.scale), { x: 3050, y: 846, width: 400, height: 80 })
+    assert.equal(logicalPoint({ x: 3250, y: 860 }, right.scale).x, rect.x + 100)
+    assert.ok(logicalPoint({ x: 2480, y: 860 }, right.scale).x < rect.x)
+    assert.deepEqual(physicalRect({ x: -41, y: -32, width: 201, height: 40 }, 1.75),
+      { x: -72, y: -56, width: 352, height: 70 })
+  })
+
   test('below the selection when there is room, free to grow to the bottom of the screen', () => {
     assert.deepEqual(place(selection(200, 220), 280, SCREEN), { top: 228, room: FLOOR - 228, fill: false })
     assert.equal(place(selection(200, 220, false), 280, SCREEN).top, 238, 'a mouse anchor keeps more distance')
