@@ -140,6 +140,17 @@ describe('selection service with a toolbar process', () => {
     await service.dispose()
   })
 
+  test('model errors can reach the panel without logging an echoed selection', async (t) => {
+    const failing = { ...llm, prepareCall: async () => { throw new Error('synthetic selection') } }
+    const { service, worker, logs } = start('w-private-error', { getLlm: () => failing })
+    t.after(() => service.dispose())
+    worker.emit({ type: 'run', requestId: 'err', skillId: 'translate', text: 'synthetic selection' })
+    await until(() => worker.sent.some((message) => message.done))
+    assert.equal(worker.sent.at(-1).error.detail, 'synthetic selection')
+    assert.equal(logs.find((entry) => entry.message === 'skill failed').fields.code, 'MODEL_FAILED')
+    assert.ok(!JSON.stringify(logs).includes('synthetic selection'))
+  })
+
   test('an unknown skill comes back as a coded failure', async () => {
     const { service, worker } = start('w-unknown')
     worker.emit({ type: 'run', requestId: 'r2', skillId: 'no-such-skill', text: 'x' })

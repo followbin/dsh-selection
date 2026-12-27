@@ -36,7 +36,7 @@ export function createController({
   /** The skill the panel was opened with; the header's retry and language menu run it again. */
   /** @type {{ skillId: string, kind: string, language?: string } | null} */
   let panel = null
-  /** @type {{ requestId: string, skillId: string, kind: string, language?: string, question?: string, answer: string, history: object[] } | null} */
+  /** @type {{ requestId: string, skillId: string, kind: string, language?: string, question?: string, answer: string, history: object[], status?: 'pending' | 'failed' | 'done' } | null} */
   let active = null
   let pinned = false
   let shownAt = 0
@@ -223,7 +223,7 @@ export function createController({
     if (!selection) return
     cancelActive()
     const requestId = `${idPrefix}-${selection.id}-${++nextRequest}`
-    active = { requestId, skillId, kind, language, question, answer: '', history }
+    active = { requestId, skillId, kind, language, question, answer: '', history, status: 'pending' }
     overlay.begin(requestId, { question })
     send({ type: 'run', requestId, skillId, text: selection.text, language, question, history })
   }
@@ -235,7 +235,7 @@ export function createController({
   function conversation() {
     if (!active) return []
     const history = [...active.history]
-    if (active.answer) {
+    if (active.status === 'done' && active.answer) {
       history.push(active.question
         ? { question: active.question, answer: active.answer }
         : { skillId: active.skillId, language: active.language, answer: active.answer })
@@ -244,17 +244,22 @@ export function createController({
   }
 
   function onResult({ requestId, chunk, done, error }) {
-    if (!active || active.requestId !== requestId) return
+    if (active?.status !== 'pending' || active.requestId !== requestId) return
     if (chunk) {
       active.answer += chunk
       overlay.append(requestId, chunk)
     }
-    if (error) overlay.fail(requestId, error)
-    else if (done) overlay.done(requestId)
+    if (error) {
+      active.status = 'failed'
+      overlay.fail(requestId, error)
+    } else if (done) {
+      active.status = 'done'
+      overlay.done(requestId)
+    }
   }
 
   function cancelActive() {
-    if (active?.requestId) send({ type: 'cancel', requestId: active.requestId })
+    if (active?.status === 'pending') send({ type: 'cancel', requestId: active.requestId })
     active = null
   }
 

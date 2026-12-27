@@ -116,6 +116,7 @@ window.__ModuleLoader__.load({
       'failure.NO_LLM': 'DSH 的模型服务还没就绪',
       'failure.NO_MODEL': '还没有可用的模型',
       'failure.MODEL_FAILED': '模型调用失败',
+      'failure.TRUNCATED': '回答已达到输出上限，内容不完整，请缩短选区',
       'failure.EMPTY': '模型没有返回内容',
       'failure.TIMEOUT': '模型太久没有回应',
       'failure.detail': '{message}：{detail}',
@@ -308,6 +309,7 @@ window.__ModuleLoader__.load({
       'failure.NO_LLM': 'DSH’s model service is not ready yet',
       'failure.NO_MODEL': 'No model is available',
       'failure.MODEL_FAILED': 'The model call failed',
+      'failure.TRUNCATED': 'The reply reached the output limit. Try a shorter selection.',
       'failure.EMPTY': 'The model returned nothing',
       'failure.TIMEOUT': 'The model took too long to answer',
       'failure.detail': '{message}: {detail}',
@@ -1139,7 +1141,7 @@ window.__ModuleLoader__.load({
 
     // ---------- Failures and usage ----------
 
-    const FAILURE_CODES = new Set(['NO_LLM', 'NO_MODEL', 'NO_VISION_MODEL', 'NO_ATTACHMENTS', 'MODEL_FAILED', 'EMPTY', 'TIMEOUT'])
+    const FAILURE_CODES = new Set(['NO_LLM', 'NO_MODEL', 'NO_VISION_MODEL', 'NO_ATTACHMENTS', 'MODEL_FAILED', 'TRUNCATED', 'EMPTY', 'TIMEOUT'])
 
     /** The Host reports stable codes; people read the matching sentence, with the provider's words after it. */
     function failureText(t, failure) {

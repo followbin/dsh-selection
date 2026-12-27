@@ -16,7 +16,7 @@ const ROUTE_CACHE_MS = 5 * 60_000
 
 export class ModelError extends Error {
   /**
-   * @param {'NO_LLM' | 'NO_MODEL' | 'MODEL_FAILED' | 'EMPTY' | 'TIMEOUT'} code Stable code the UI translates.
+   * @param {'NO_LLM' | 'NO_MODEL' | 'MODEL_FAILED' | 'TRUNCATED' | 'EMPTY' | 'TIMEOUT'} code Stable code the UI translates.
    * @param {string} [detail] Provider message, shown as a secondary line.
    */
   constructor(code, detail = '') {
@@ -47,7 +47,7 @@ export function createModelClient({ getLlm, log }) {
   function listRoutes({ fresh = false } = {}) {
     if (!fresh && cache && Date.now() - cache.at < ROUTE_CACHE_MS) return Promise.resolve(cache.routes)
     if (!fresh && listing) return listing
-    const current = readRoutes(generation).finally(() => {
+    const current = readRoutes(++generation).finally(() => {
       if (listing === current) listing = null
     })
     listing = current
@@ -58,14 +58,16 @@ export function createModelClient({ getLlm, log }) {
     const llm = llmService()
     const providers = llm.listProviders()
     // Each provider looks up its credentials and may fetch its model list, so ask them all at once.
-    const results = await Promise.allSettled(providers.map((provider) => llm.listModels(provider.id)))
+    const pending = Promise.allSettled(providers.map(async (provider) => llm.listModels(provider.id)))
+    const results = await abortable(pending, AbortSignal.timeout(FIRST_TOKEN_TIMEOUT_MS))
+      .catch(() => { throw new ModelError('TIMEOUT') })
     const routes = []
     let complete = true
     results.forEach((result, index) => {
       const provider = providers[index]
       if (result.status === 'rejected') {
         complete = false
-        log?.('warn', 'listing models failed', { provider: provider.id, error: String(result.reason?.message ?? result.reason) })
+        log?.('warn', 'listing models failed', { provider: provider.id })
         return
       }
       for (const model of result.value ?? []) {
@@ -84,8 +86,8 @@ export function createModelClient({ getLlm, log }) {
   }
 
   /** The configured route if it still exists, otherwise DeepSeek Flash, otherwise the first route. */
-  async function resolveRoute(settings) {
-    const routes = await listRoutes()
+  async function resolveRoute(settings, routes) {
+    routes ??= await listRoutes()
     if (routes.length === 0) throw new ModelError('NO_MODEL')
     const { provider, model } = settings.model
     const pick = (p, m) => routes.find((route) => route.provider === p && route.model === m)
@@ -117,14 +119,25 @@ export function createModelClient({ getLlm, log }) {
     }
     let usage = null
     try {
-      const route = await abortable(resolveRoute(settings), combined)
+      combined.throwIfAborted()
+      const pending = listRoutes()
+      const routes = await abortable(pending, combined, () => {
+        // listModels has no cancellation parameter. Detach synchronously, before a retry
+        // in the same IPC batch can subscribe to the blocked listing.
+        if (listing === pending) {
+          listing = null
+          generation += 1
+        }
+      })
+      const route = await resolveRoute(settings, routes)
+      combined.throwIfAborted()
       const { system, user } = prompt(route)
-      const prepare = (effort) => llm.prepareCall({
+      const prepare = (effort) => abortable(llm.prepareCall({
         provider: route.provider,
         model: route.model,
         maxTokens: MAX_OUTPUT_TOKENS,
         ...effort ? { reasoningEffort: effort } : {},
-      }, combined)
+      }, combined), combined)
       const key = `${route.provider}\u0000${route.model}`
       let prepared
       if (withoutOff.has(key)) prepared = await prepare(null)
@@ -132,16 +145,19 @@ export function createModelClient({ getLlm, log }) {
         try {
           prepared = await prepare('off')
         } catch (error) {
-          if (combined.aborted) throw error
+          if (combined.aborted || error?.code !== 'UNSUPPORTED_REASONING_EFFORT') throw error
           // Routes without an "off" reasoning level reject it; their own default is the next best choice.
           prepared = await prepare(null)
-          if (error?.code === 'UNSUPPORTED_REASONING_EFFORT') withoutOff.add(key)
-          log?.('info', 'reasoning effort off unavailable, using route default', { provider: route.provider, model: route.model, error: String(error?.message ?? error) })
+          withoutOff.add(key)
+          log?.('info', 'reasoning effort off unavailable, using route default', { provider: route.provider, model: route.model })
         }
       }
       const messages = [{ role: 'user', content: [{ type: 'text', text: user }] }]
       let produced = false
-      for await (const chunk of prepared.stream({ ...prepared.config, system, messages, signal: combined })) {
+      combined.throwIfAborted()
+      const reply = prepared.stream({ ...prepared.config, system, messages, signal: combined })
+      for await (const chunk of interruptible(reply, combined, log)) {
+        combined.throwIfAborted()
         clearTimeout(timer)
         timer = setTimeout(() => silence.abort(), IDLE_TIMEOUT_MS)
         if (chunk.type === 'text-delta' && chunk.text) {
@@ -152,6 +168,8 @@ export function createModelClient({ getLlm, log }) {
         } else if (chunk.type === 'finish') {
           if (chunk.reason?.kind === 'error') throw new ModelError('MODEL_FAILED', chunk.reason.failure?.message ?? '')
           if (chunk.reason?.kind === 'aborted') throw new DOMException('Aborted', 'AbortError')
+          if (chunk.reason?.kind === 'max-tokens') throw new ModelError('TRUNCATED')
+          break
         }
       }
       if (!produced) throw new ModelError('EMPTY')
@@ -180,13 +198,35 @@ export function createModelClient({ getLlm, log }) {
   return { listRoutes, resolveRoute, stream, invalidate }
 }
 
+/** Some adapters don't settle next() or return() after abort. Never block the panel on cleanup. */
+async function* interruptible(reply, signal, log) {
+  const iterator = reply[Symbol.asyncIterator]()
+  let ended = false
+  try {
+    for (;;) {
+      signal.throwIfAborted()
+      const step = await abortable(iterator.next(), signal)
+      if (step.done) { ended = true; return }
+      yield step.value
+    }
+  } finally {
+    if (!ended && iterator.return) {
+      // A return queued behind a blocked next() can only finish when that adapter resumes.
+      void Promise.resolve().then(() => iterator.return()).catch(() => log?.('warn', 'model stream cleanup failed'))
+    }
+  }
+}
+
 /** Rejects as soon as the signal aborts, even if the work itself cannot be cancelled. */
-function abortable(promise, signal) {
-  if (signal.aborted) return Promise.reject(signal.reason)
+function abortable(promise, signal, onCancel) {
   return new Promise((resolve, reject) => {
-    const onAbort = () => reject(signal.reason)
-    signal.addEventListener('abort', onAbort, { once: true })
-    promise.then(
+    const onAbort = () => {
+      onCancel?.()
+      reject(signal.reason)
+    }
+    if (signal.aborted) onAbort()
+    else signal.addEventListener('abort', onAbort, { once: true })
+    Promise.resolve(promise).then(
       (value) => { signal.removeEventListener('abort', onAbort); resolve(value) },
       (error) => { signal.removeEventListener('abort', onAbort); reject(error) },
     )

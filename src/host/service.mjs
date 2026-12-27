@@ -262,13 +262,14 @@ export function createSelectionService({
       worker?.send({ type: 'result', requestId, done: true })
       log('info', 'skill finished', { skill: skillId, ...routeFields(route), ms: Date.now() - started, inputChars: String(text ?? '').length, outputChars })
     } catch (error) {
-      if (controller.signal.aborted && !(error instanceof ModelError)) {
+      if (controller.signal.aborted) {
         log('info', 'skill cancelled', { skill: skillId, ms: Date.now() - started })
         return
       }
       const failure = toFailure(error)
       worker?.send({ type: 'result', requestId, error: failure, done: true })
-      log('warn', 'skill failed', { skill: skillId, ...routeFields(route), ...failure, ms: Date.now() - started })
+      // Provider details may echo the input. Keep them out of host.log.
+      log('warn', 'skill failed', { skill: skillId, ...routeFields(route), code: failure.code, ms: Date.now() - started })
     } finally {
       if (runs.get(requestId) === controller) runs.delete(requestId)
     }

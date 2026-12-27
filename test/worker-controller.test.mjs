@@ -457,6 +457,7 @@ describe('worker controller: whole text and follow-ups', () => {
     controller.onResult({ requestId: runs()[1].requestId, done: true })
     controller.onPage({ type: 'ask', question: 'More polite?' })
     controller.onResult({ requestId: runs()[2].requestId, chunk: 'こんにちは。' })
+    controller.onResult({ requestId: runs()[2].requestId, done: true })
     controller.onPage({ type: 'ask', question: 'Explain the difference' })
     const [, , first, second] = runs()
     assert.equal(first.skillId, 'ask')
@@ -465,6 +466,22 @@ describe('worker controller: whole text and follow-ups', () => {
       { skillId: 'translate', language: 'ja', answer: 'こんにちは' },
       { question: 'More polite?', answer: 'こんにちは。' },
     ])
+  })
+
+  test('a follow-up omits interrupted and failed answers, including late chunks', () => {
+    const { controller, select, runs, overlay } = setup()
+    select()
+    controller.onPage({ type: 'skill', id: 'explain' })
+    controller.onResult({ requestId: runs()[0].requestId, chunk: 'complete', done: true })
+    controller.onPage({ type: 'ask', question: 'one' })
+    controller.onResult({ requestId: runs()[1].requestId, chunk: 'partial' })
+    controller.onPage({ type: 'ask', question: 'two' })
+    const requestId = runs()[2].requestId
+    controller.onResult({ requestId, chunk: 'truncated', error: { code: 'TRUNCATED' }, done: true })
+    controller.onResult({ requestId, chunk: 'late' })
+    assert.equal(overlay.named('append').length, 3)
+    controller.onPage({ type: 'ask', question: 'three' })
+    assert.deepEqual(runs().at(-1).history.map((turn) => turn.answer), ['complete'])
   })
 
   test('the header retry and the language menu run the panel skill again, after follow-ups too', () => {
