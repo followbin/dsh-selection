@@ -199,10 +199,17 @@ describe('selection service with a toolbar process', () => {
     const { service, worker } = start('w-style')
     const events = []
     service.subscribe((event, data) => events.push([event, data]))
-    for (const style of ['tiny', 7, 'mini']) worker.emit({ type: 'toolbar-style', style })
-    assert.equal(service.getState().settings.toolbarStyle, 'mini')
-    assert.equal(worker.sent.at(-1).config.toolbarStyle, 'mini')
-    assert.ok(events.some(([event, data]) => event === 'settings' && data.toolbarStyle === 'mini'), 'the settings page follows')
+    for (const style of ['mini', 'icons']) {
+      for (const ignored of ['tiny', 7, 'ICONS']) {
+        const current = service.getState().settings.toolbarStyle
+        worker.emit({ type: 'toolbar-style', style: ignored })
+        assert.equal(service.getState().settings.toolbarStyle, current, `unknown style ${JSON.stringify(ignored)} is ignored`)
+      }
+      worker.emit({ type: 'toolbar-style', style })
+      assert.equal(service.getState().settings.toolbarStyle, style)
+      assert.equal(worker.sent.at(-1).config.toolbarStyle, style)
+      assert.ok(events.some(([event, data]) => event === 'settings' && data.toolbarStyle === style), 'the settings page follows')
+    }
     await service.dispose()
   })
 

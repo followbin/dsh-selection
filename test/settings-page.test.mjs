@@ -973,7 +973,13 @@ describe('saving settings', () => {
       name: 'the style buttons save only toolbarStyle, at once',
       change: (page) => page.click(page.button(page.t('toolbar.style.mini'), page.row(page.t('toolbar.style')))),
       patch: { toolbarStyle: 'mini' },
-      shown: (page) => ['full', 'mini'].find((style) => page.button(page.t(`toolbar.style.${style}`), page.row(page.t('toolbar.style'))).getAttribute('aria-pressed') === 'true'),
+      shown: (page) => ['full', 'icons', 'mini'].find((style) => page.button(page.t(`toolbar.style.${style}`), page.row(page.t('toolbar.style'))).getAttribute('aria-pressed') === 'true'),
+    },
+    {
+      name: 'the icons-only style saves only toolbarStyle, at once',
+      change: (page) => page.click(page.button(page.t('toolbar.style.icons'), page.row(page.t('toolbar.style')))),
+      patch: { toolbarStyle: 'icons' },
+      shown: (page) => ['full', 'icons', 'mini'].find((style) => page.button(page.t(`toolbar.style.${style}`), page.row(page.t('toolbar.style'))).getAttribute('aria-pressed') === 'true'),
     },
     {
       name: 'the trigger select saves only trigger',
@@ -1059,6 +1065,17 @@ describe('saving settings', () => {
     await page.expectSave({ toolbarStyle: 'full' })
     assert.ok(page.row(page.t('toolbar.size')), 'the size is back with the full toolbar')
     assert.ok(page.skillLayout().includes('|'))
+  })
+
+  test('with the icons-only toolbar the size and the skills split stay as they are', async () => {
+    const page = await openPage({ settings: { toolbarStyle: 'icons' } })
+    assert.equal(page.hostSettings().toolbarStyle, 'icons')
+    assert.ok(page.row(page.t('toolbar.size')), 'the size still decides how many icons fit on the toolbar')
+    assert.ok(page.skillLayout().includes('|'), 'skills still split between the toolbar and its menu')
+    assert.equal(page.button(page.t('toolbar.style.icons'), page.row(page.t('toolbar.style'))).getAttribute('aria-pressed'), 'true')
+    await page.click(page.button(page.t('toolbar.style.mini'), page.row(page.t('toolbar.style'))))
+    await page.expectSave({ toolbarStyle: 'mini' })
+    assert.equal(page.row(page.t('toolbar.size')), undefined)
   })
 
   test('number fields round and clamp to the limits the Host reports', async () => {

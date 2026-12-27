@@ -198,7 +198,7 @@ export function createSelectionService({
         runs.get(message.requestId)?.abort()
         break
       case 'toolbar-style':
-        if (message.style === 'full' || message.style === 'mini') {
+        if (['full', 'icons', 'mini'].includes(message.style)) {
           try {
             settings.update((current) => ({ ...current, toolbarStyle: message.style }))
           } catch (error) {

@@ -55,7 +55,7 @@ export function createController({
     overlay.configure({
       bar: next.skills.slice(0, next.toolbarSize),
       more: next.skills.slice(next.toolbarSize),
-      style: next.toolbarStyle === 'mini' ? 'mini' : 'full',
+      style: next.toolbarStyle ?? 'full',
       locale: next.locale,
     })
     if (!next.enabled) dismiss({ force: true, reason: 'disabled' })
@@ -134,7 +134,8 @@ export function createController({
       case 'skill':
         return runSkill(message.id)
       case 'menu':
-        if (message.action === 'toolbar-style') return switchStyle()
+        if (message.action === 'toolbar-style') return switchStyle('mini')
+        if (message.action === 'toolbar-icons') return switchStyle('icons')
         if (message.action !== 'disable-app' && message.action !== 'settings') return
         if (message.action === 'disable-app' && selection) send({ type: 'disable-app', app: selection.app })
         if (message.action === 'settings') send({ type: 'open-settings' })
@@ -181,10 +182,10 @@ export function createController({
     }
   }
 
-  /** Swaps the full toolbar and the mini icon where they are, and has the Host save the choice. */
-  function switchStyle() {
+  /** Each shortcut switches back to the full toolbar when its style is already active. */
+  function switchStyle(target) {
     if (!config) return
-    const style = config.toolbarStyle === 'mini' ? 'full' : 'mini'
+    const style = config.toolbarStyle === target ? 'full' : target
     configure({ ...config, toolbarStyle: style })
     send({ type: 'toolbar-style', style })
   }

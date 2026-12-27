@@ -563,6 +563,39 @@ describe('worker controller: toolbar style', () => {
     assert.equal(toolbar.style, 'mini')
     assert.deepEqual([...toolbar.bar, ...toolbar.more], CONFIG.skills)
   })
+
+  test('the toolbar menu switches to icons only and back, and the Host saves the choice', () => {
+    const { controller, overlay, sent, select } = setup()
+    select()
+    controller.onPage({ type: 'menu', action: 'toolbar-icons' })
+    assert.equal(overlay.named('configure').at(-1)[1].style, 'icons')
+    assert.deepEqual(sent.at(-1), { type: 'toolbar-style', style: 'icons' })
+    assert.equal(overlay.mode, 'bar', 'the toolbar stays up')
+    controller.onPage({ type: 'menu', action: 'toolbar-icons' })
+    assert.equal(overlay.named('configure').at(-1)[1].style, 'full')
+    assert.deepEqual(sent.at(-1), { type: 'toolbar-style', style: 'full' })
+  })
+
+  test('switching between two styles other than full goes straight to the chosen style', () => {
+    const { controller, overlay, sent, select } = setup()
+    select()
+    controller.onPage({ type: 'menu', action: 'toolbar-icons' })
+    controller.onPage({ type: 'menu', action: 'toolbar-style' })
+    assert.equal(overlay.named('configure').at(-1)[1].style, 'mini')
+    assert.deepEqual(sent.at(-1), { type: 'toolbar-style', style: 'mini' })
+    controller.onPage({ type: 'menu', action: 'toolbar-icons' })
+    assert.equal(overlay.named('configure').at(-1)[1].style, 'icons')
+    assert.deepEqual(sent.at(-1), { type: 'toolbar-style', style: 'icons' })
+  })
+
+  test('an icons-only toolbar from the settings gets every skill, split as the full toolbar would split them', () => {
+    const { overlay } = setup({ ...CONFIG, toolbarStyle: 'icons' })
+    const [, toolbar] = overlay.named('configure').at(-1)
+    assert.equal(toolbar.style, 'icons')
+    assert.deepEqual(toolbar.bar, CONFIG.skills.slice(0, CONFIG.toolbarSize))
+    assert.deepEqual(toolbar.more, CONFIG.skills.slice(CONFIG.toolbarSize))
+    assert.deepEqual([...toolbar.bar, ...toolbar.more], CONFIG.skills)
+  })
 })
 
 describe('worker controller: pointer', () => {

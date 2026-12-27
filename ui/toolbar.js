@@ -4,6 +4,7 @@
     zh: {
       more: '更多', disableApp: '在此应用中禁用', settings: '更多设置…', copied: '已复制', stop: '停止',
       assistant: '划词技能', miniStyle: '切换为迷你模式', fullStyle: '切换为常规模式',
+      iconsStyle: '切换为仅图标模式',
       close: '关闭', copyResult: '复制结果', retry: '重新生成', pin: '固定窗口', translateTo: '译为', auto: '自动',
       askPlaceholder: '就这段内容问点什么…', followPlaceholder: '接着问…', send: '发送', waiting: '正在生成', retryShort: '重试', from: '来自 {app}',
       errors: {
@@ -19,6 +20,7 @@
     en: {
       more: 'More', disableApp: 'Disable in this app', settings: 'More settings…', copied: 'Copied', stop: 'Stop',
       assistant: 'Selection skills', miniStyle: 'Use the mini toolbar', fullStyle: 'Use the full toolbar',
+      iconsStyle: 'Show icons only',
       close: 'Close', copyResult: 'Copy result', retry: 'Regenerate', pin: 'Keep open', translateTo: 'Translate to', auto: 'Auto',
       askPlaceholder: 'Ask something about this text…', followPlaceholder: 'Ask a follow-up…', send: 'Send', waiting: 'Generating', retryShort: 'Retry', from: 'from {app}',
       errors: {
@@ -77,8 +79,6 @@
   applyStaticStrings()
   els.more.innerHTML = icon('more')
   els.mini.innerHTML = window.DSH_BRAND || icon('sparkles')
-  $('[data-menu-action="disable-app"]').insertAdjacentHTML('afterbegin', icon('ban'))
-  $('[data-menu-action="settings"]').insertAdjacentHTML('afterbegin', icon('settings'))
   for (const [tool, name] of [['pin', 'pin'], ['copy', 'copy'], ['retry', 'retry'], ['close', 'close']]) {
     $(`[data-tool="${tool}"]`).innerHTML = icon(name)
   }
@@ -96,10 +96,25 @@
   /** The control drawn as hovered. */
   let hovered = null
 
-  // The menu offers whichever style is not in use.
+  function drawButton(button, glyph, label) {
+    button.innerHTML = icon(glyph)
+    if (style === 'icons') {
+      button.setAttribute('aria-label', label)
+      button.title = label
+    } else {
+      button.removeAttribute('aria-label')
+      button.removeAttribute('title')
+      const span = document.createElement('span')
+      span.textContent = label
+      button.append(span)
+    }
+  }
+
   function drawStyleItem() {
-    els.styleItem.innerHTML = `${icon(style === 'mini' ? 'maximize' : 'minimize')}<span></span>`
-    els.styleItem.querySelector('span').textContent = style === 'mini' ? t.fullStyle : t.miniStyle
+    drawButton(els.styleItem, style === 'mini' ? 'maximize' : 'minimize', style === 'mini' ? t.fullStyle : t.miniStyle)
+    drawButton($('[data-menu-action="toolbar-icons"]'), style === 'icons' ? 'maximize' : 'grid', style === 'icons' ? t.fullStyle : t.iconsStyle)
+    drawButton($('[data-menu-action="disable-app"]'), 'ban', t.disableApp)
+    drawButton($('[data-menu-action="settings"]'), 'settings', t.settings)
   }
   drawStyleItem()
 
@@ -125,8 +140,7 @@
     button.type = 'button'
     button.className = className
     button.dataset.skill = skill.id
-    button.innerHTML = `${icon(skill.icon)}<span></span>`
-    button.querySelector('span').textContent = nameOf(skill)
+    drawButton(button, skill.icon, nameOf(skill))
     return button
   }
 
@@ -139,7 +153,7 @@
       els.menu.style.top = `${bar.offsetTop + bar.offsetHeight + 6}px`
     }
     body.dataset.menu = open ? 'open' : 'closed'
-    els.more.setAttribute('aria-expanded', String(open && style === 'full'))
+    els.more.setAttribute('aria-expanded', String(open && style !== 'mini'))
     els.mini.setAttribute('aria-expanded', String(open && style === 'mini'))
     queueSize()
   }
@@ -200,7 +214,7 @@
         applyStaticStrings()
       }
       skills = next
-      const nextStyle = next.style === 'mini' ? 'mini' : 'full'
+      const nextStyle = ['mini', 'icons'].includes(next.style) ? next.style : 'full'
       if (nextStyle !== style) {
         setMenu(false)
         style = nextStyle
@@ -306,8 +320,7 @@
       const button = els.barSkills.querySelector('[data-skill="speak"]') || els.menuSkills.querySelector('[data-skill="speak"]')
       if (!button) return
       const skill = [...skills.bar, ...skills.more].find((candidate) => candidate.id === 'speak')
-      button.innerHTML = `${icon(speaking ? 'stop' : 'speak')}<span></span>`
-      button.querySelector('span').textContent = speaking ? t.stop : nameOf(skill)
+      drawButton(button, speaking ? 'stop' : 'speak', speaking ? t.stop : nameOf(skill))
       queueSize()
     },
     flash(skillId) {
