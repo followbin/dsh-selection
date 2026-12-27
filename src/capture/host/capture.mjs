@@ -132,7 +132,11 @@ export function createCaptureService({
       onMessage: handleWorkerMessage,
       onState: ({ state: next }) => {
         if (next === 'stopped' || next === 'failed') restartPending = false
-        if (next !== 'starting' && next !== 'running') abortAnswers()
+        if (next !== 'starting' && next !== 'running') {
+          // A crashed capture process cannot report the overlay closing.
+          onCapturing(false)
+          abortAnswers()
+        }
         setState({ worker: next, ...(next === 'running' ? {} : { hotkey: null }) })
       },
     })

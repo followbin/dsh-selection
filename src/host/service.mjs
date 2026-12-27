@@ -88,6 +88,7 @@ export function createSelectionService({
   if (!status.supported) log('info', 'selection toolbar not started', { platform, desktop })
 
   // Screenshots: their own worker process, the same settings, usage, events and permission page.
+  let capturing = false
   const capture = createCaptureService({
     getLlm,
     getAttachments,
@@ -99,7 +100,11 @@ export function createSelectionService({
     recordUsage: (key, route, counts) => recordUsage(key, route, counts),
     onStatus: (next) => setStatus({ capture: next }),
     // A region dragged out on the capture overlay must not be read as a text selection.
-    onCapturing: (active) => worker?.send({ type: 'suspend', on: active }),
+    onCapturing: (active) => {
+      if (capturing === active) return
+      capturing = active
+      worker?.send({ type: 'suspend', on: active })
+    },
     startWorker: launchWorker,
     openExternal,
     uiLocale,
@@ -172,6 +177,7 @@ export function createSelectionService({
     switch (message?.type) {
       case 'hello':
         worker?.send({ type: 'config', config: workerConfig(settings.get()) })
+        if (capturing) worker?.send({ type: 'suspend', on: true })
         break
       case 'ready':
         setStatus({ hook: Boolean(message.hookStarted) })

@@ -72,7 +72,10 @@ controller = createController({
 })
 applyConfig(config)
 
-hook.on('text-selection', guarded('selection', (data) => controller.onSelection(data)))
+// Changing the native filter cannot recall a read already queued by the hook.
+hook.on('text-selection', guarded('selection', (data) => {
+  if (!suspended) controller.onSelection(data)
+}))
 hook.on('mouse-down', guarded('mouse-down', (point) => controller.onMouseDown(point)))
 hook.on('mouse-wheel', guarded('mouse-wheel', (point) => controller.onMouseWheel(point)))
 hook.on('mouse-move', guarded('mouse-move', (point) => controller.onMouseMove(point)))
@@ -92,7 +95,7 @@ hook.on('key-up', guarded('key-up', ({ uniKey }) => {
 }))
 hook.on('error', (error) => log('warn', 'selection-hook error', { error: String(error?.message ?? error) }))
 
-const hookStarted = hook.start({ debug: false, enableClipboard: config.clipboardFallback })
+const hookStarted = hook.start({ debug: false, enableClipboard: config.clipboardFallback && !suspended })
 applyHookFilters(config)
 send({ type: 'ready', hookStarted, platform: process.platform, pid: process.pid })
 

@@ -62,7 +62,7 @@ function fakeWorker() {
   worker.start = (options) => {
     // The screenshot worker is started through the same launcher; it is kept apart so these
     // tests drive the selection toolbar's process only.
-    if (options.workerPath.includes('/capture/')) {
+    if (options.workerPath.endsWith(join('capture', 'worker', 'main.mjs'))) {
       worker.capture = { options, sent: [] }
       options.onState({ state: 'running', pid: 2 })
       return { send: (message) => worker.capture.sent.push(message), restart() {}, stop: async () => options.onState({ state: 'stopped', pid: null }) }
