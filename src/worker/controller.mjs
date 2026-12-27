@@ -61,6 +61,8 @@ export function createController({
   }
 
   function onSelection(data) {
+    // A click outside a pinned panel can be the start of another selection.
+    if (pinned && overlay.mode === 'panel') return
     if (!config?.enabled || (config.trigger === 'modifier' && !held.has('Alt'))) return
     const text = (data.text ?? '').trim()
     if (!text || config.disabledApps.includes(data.programName)) return

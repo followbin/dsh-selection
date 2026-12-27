@@ -191,14 +191,18 @@ describe('worker controller: dismissing', () => {
     assert.ok(spoken.includes('stop'))
   })
 
-  test('a pinned panel survives clicks elsewhere; a new selection still replaces it', () => {
-    const { controller, overlay, select } = setup()
+  test('a pinned answer survives outside selections until it is unpinned', () => {
+    const { controller, overlay, select, sent } = setup()
     select()
     controller.onPage({ type: 'skill', id: 'explain' })
     controller.onPage({ type: 'pin', pinned: true })
     controller.onMouseDown({ x: 600, y: 600 })
     assert.equal(overlay.mode, 'panel')
     select({ text: 'Another' })
+    assert.equal(overlay.mode, 'panel')
+    assert.ok(!sent.some((message) => message.type === 'cancel'))
+    controller.onPage({ type: 'pin', pinned: false })
+    select({ text: 'Replace now' })
     assert.equal(overlay.mode, 'bar')
     controller.onMouseDown({ x: 600, y: 600 })
     assert.equal(overlay.mode, 'hidden', 'the new toolbar is not pinned')
@@ -241,14 +245,14 @@ describe('worker controller: dismissing', () => {
     assert.ok(!logs.some((entry) => entry.message === 'overlay replaced by a new selection'))
   })
 
-  test('a pinned panel is replaced by a new selection, even one that ends over it', () => {
+  test('a pinned panel survives an outside selection that ends over it', () => {
     const { controller, overlay, select } = setup()
     select()
     controller.onPage({ type: 'skill', id: 'explain' })
     controller.onPage({ type: 'pin', pinned: true })
     controller.onMouseDown({ x: 600, y: 600 })
     select({ text: 'Dragged across the app, released over the panel', mousePosEnd: { x: 20, y: 20 } })
-    assert.equal(overlay.mode, 'bar')
+    assert.equal(overlay.mode, 'panel')
   })
 
   test('a shortcut such as ⌘C is not typing, whenever it comes', () => {
