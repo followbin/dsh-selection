@@ -33,8 +33,10 @@ export function apply(ctx, config = {}) {
   ctx.effect(() => () => service.dispose(), 'dsh-selection: service')
   ctx.on('llm/adapters-updated', () => service.invalidateModels())
   // DSH's own language setting (absent: the browser's language, which client.js reports).
-  ctx.on('settings/updated', (namespace, next) => {
-    if (namespace === 'locale') service.setLocalePreference(next?.preference)
+  ctx.on('settings/document-updated', (namespace) => {
+    if (namespace !== 'locale') return
+    // The event fires while the settings form list is still being built; read once it settles.
+    queueMicrotask(() => service.setLocalePreference(localePreference(ctx)))
   })
   ctx.effect(
     () => ctx.webServer.register({
@@ -52,7 +54,8 @@ export function apply(ctx, config = {}) {
 /** DSH's saved interface language, when one is set and the settings service is up. */
 function localePreference(ctx) {
   try {
-    return ctx.get('settings')?.get('locale')?.preference
+    const form = ctx.get('settings')?.describe?.().find((entry) => entry.ns === 'locale')
+    return form?.value?.preference
   } catch {
     return undefined
   }

@@ -41,7 +41,7 @@ When the built-in actions are not enough, write your own instruction:
 
 ## Install
 
-You need DSH Desktop 0.3.0-rc.2 or later. The screenshots show DSH in Chinese; the English interface is laid out the same way.
+You need DSH Desktop 0.4.0-rc.1 or later. The screenshots show DSH in Chinese; the English interface is laid out the same way.
 
 1. In DSH, open **Plugins** in the sidebar, click **Add plugin**, enter `@followbin/dsh-selection` and click **Install**.
 

@@ -16,9 +16,10 @@ after(() => rmSync(home, { recursive: true, force: true }))
 function fakeContext() {
   const ctx = {
     llm: undefined,
+    settings: undefined,
     effects: [],
     routes: [],
-    get: (name) => (name === 'llm' ? ctx.llm : undefined),
+    get: (name) => (name === 'llm' ? ctx.llm : name === 'settings' ? ctx.settings : undefined),
     effect(setup, label) {
       ctx.effects.push({ label, dispose: setup() })
     },
@@ -118,6 +119,18 @@ describe('plugin entry', () => {
     assert.equal((await get(ctx.routes[0], '/api/models/test', 'POST')).json.route.model, 'deepseek-flash', 'still cached')
     ctx.listeners['llm/adapters-updated']()
     assert.equal((await get(ctx.routes[0], '/api/models/test', 'POST')).json.route.model, 'other-model')
+    for (const effect of ctx.effects.reverse()) await effect.dispose()
+  })
+
+  test('follows DSH interface language through the settings form API', async () => {
+    const ctx = fakeContext()
+    ctx.settings = { describe: () => [{ ns: 'locale', value: { preference: 'en-US' } }] }
+    plugin.apply(ctx)
+    assert.equal((await get(ctx.routes[0], '/api/state')).json.status.uiLocale, 'en')
+    ctx.settings = { describe: () => [{ ns: 'locale', value: { preference: 'zh' } }] }
+    ctx.listeners['settings/document-updated']('locale', 1)
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal((await get(ctx.routes[0], '/api/state')).json.status.uiLocale, 'zh')
     for (const effect of ctx.effects.reverse()) await effect.dispose()
   })
 })

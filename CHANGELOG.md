@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.5 (2026-12-28)
+
+- Supports DSH 0.4.0-rc.1: the compatibility range is now `^0.4.0-rc.1`, and the README requirement matches.
+- Reads DSH's interface-language preference through the 0.4 settings form API and refreshes it on `settings/document-updated`, replacing the removed `settings.get()` read and `settings/updated` event.
+
 ## 0.3.4 (2026-12-21)
 
 - README (both languages), npm description and plugin metadata now lead with custom instructions: your own skills for selection and your own actions for screenshots, plus Ask.
