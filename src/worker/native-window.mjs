@@ -254,7 +254,7 @@ function macTweaks(koffi) {
   }
 }
 
-function windowsTweaks(koffi) {
+export function windowsTweaks(koffi) {
   const user32 = koffi.load('user32.dll')
   const shcore = koffi.load('shcore.dll')
   const rect = koffi.struct('SelectionRect', { left: 'int32_t', top: 'int32_t', right: 'int32_t', bottom: 'int32_t' })
