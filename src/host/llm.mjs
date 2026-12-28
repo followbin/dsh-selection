@@ -8,6 +8,8 @@ const PREFERRED_ROUTES = [
 ]
 const MAX_OUTPUT_TOKENS = 4096
 // Silence limits rather than a total limit: a long, healthy answer keeps streaming as long as it needs.
+// Listing shares the first-token budget. Leave time to call a healthy provider.
+const LIST_MODELS_TIMEOUT_MS = 15_000
 const FIRST_TOKEN_TIMEOUT_MS = 60_000
 const IDLE_TIMEOUT_MS = 45_000
 const ROUTE_CACHE_MS = 5 * 60_000
@@ -58,16 +60,26 @@ export function createModelClient({ getLlm, log }) {
     const llm = llmService()
     const providers = llm.listProviders()
     // Each provider looks up its credentials and may fetch its model list, so ask them all at once.
-    const pending = Promise.allSettled(providers.map(async (provider) => llm.listModels(provider.id)))
-    const results = await abortable(pending, AbortSignal.timeout(FIRST_TOKEN_TIMEOUT_MS))
-      .catch(() => { throw new ModelError('TIMEOUT') })
+    const results = await Promise.allSettled(providers.map(async (provider) => {
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(new ModelError('TIMEOUT')), LIST_MODELS_TIMEOUT_MS)
+      timer.unref()
+      try {
+        return await abortable(llm.listModels(provider.id), controller.signal)
+      } finally {
+        clearTimeout(timer)
+      }
+    }))
     const routes = []
     let complete = true
+    let timedOut = false
     results.forEach((result, index) => {
       const provider = providers[index]
       if (result.status === 'rejected') {
         complete = false
-        log?.('warn', 'listing models failed', { provider: provider.id })
+        const timeout = result.reason?.code === 'TIMEOUT'
+        timedOut ||= timeout
+        log?.('warn', 'listing models failed', { provider: provider.id, reason: timeout ? 'timeout' : 'error' })
         return
       }
       for (const model of result.value ?? []) {
@@ -82,6 +94,7 @@ export function createModelClient({ getLlm, log }) {
     // An empty or partial list is often minutes from being fixed (a sign-in, a provider hiccup);
     // caching it would keep answering NO_MODEL, or a fallback route, after that.
     if (started === generation) cache = complete && routes.length ? { at: Date.now(), routes } : null
+    if (!routes.length && timedOut) throw new ModelError('TIMEOUT')
     return routes
   }
 
