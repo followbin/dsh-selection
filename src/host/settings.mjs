@@ -9,6 +9,7 @@ import { CUSTOM_SKILL_ICONS, ICONS } from '../shared/icons.mjs'
 import { DEFAULT_HOTKEY } from '../capture/shared/defaults.mjs'
 import { CUSTOM_ACTION_ICONS } from '../capture/shared/icons.mjs'
 import { parseHotkey } from '../capture/worker/hotkey.mjs'
+import { MINI_ICON_FILES, MINI_ICON_MAX_BYTES } from './mini-icon.mjs'
 
 /** Built-in skills in their default order. `kind` decides who handles a click. */
 export const BUILTIN_SKILLS = Object.freeze([
@@ -61,7 +62,14 @@ export const LIMITS = Object.freeze({
   captureCustom: 12,
   capturePrompt: 2000,
   saveDir: 1000,
+  miniIconBytes: MINI_ICON_MAX_BYTES,
+  miniIconSize: { min: 24, max: 48 },
+  miniIconScale: { min: 50, max: 300 },
+  miniIconRadius: { min: 0, max: 27 },
 })
+
+/** How a custom mini icon is drawn: mini button size, image zoom, and outer corner radius. */
+export const DEFAULT_MINI_ICON_STYLE = Object.freeze({ size: 30, scale: 100, radius: 10 })
 
 const LANGUAGE_CODES = new Set(LANGUAGES.map((language) => language.code))
 const BUILTIN_IDS = new Set(BUILTIN_SKILLS.map((skill) => skill.id))
@@ -108,6 +116,8 @@ export function defaultSettings() {
     trigger: 'auto',
     toolbarSize: 5,
     toolbarStyle: 'full',
+    miniIcon: '',
+    miniIconStyle: { ...DEFAULT_MINI_ICON_STYLE },
     skills: BUILTIN_SKILLS.map((skill) => ({ id: skill.id, enabled: true })),
     disabledApps: [],
     nativeLanguage: 'zh-CN',
@@ -142,6 +152,8 @@ export function normalizeSettings(input) {
     trigger: value.trigger === 'modifier' ? 'modifier' : 'auto',
     toolbarSize: clampInt(value.toolbarSize, LIMITS.toolbarSize, defaults.toolbarSize),
     toolbarStyle: ['icons', 'mini'].includes(value.toolbarStyle) ? value.toolbarStyle : 'full',
+    miniIcon: MINI_ICON_FILES.includes(value.miniIcon) ? value.miniIcon : '',
+    miniIconStyle: normalizeMiniIconStyle(value.miniIconStyle),
     skills: normalizeSkills(value.skills),
     disabledApps: normalizeApps(value.disabledApps),
     nativeLanguage: LANGUAGE_CODES.has(value.nativeLanguage) ? value.nativeLanguage : defaults.nativeLanguage,
@@ -158,6 +170,7 @@ export function normalizeSettings(input) {
     capture: normalizeCapture(value.capture, defaults.capture),
   }
   if (settings.searchEngine === 'custom' && !settings.customSearchUrl) settings.searchEngine = 'google'
+  if (!settings.miniIcon) settings.miniIconStyle = { ...DEFAULT_MINI_ICON_STYLE }
   return settings
 }
 
@@ -355,6 +368,18 @@ function clampInt(value, { min, max }, fallback) {
   return Math.min(max, Math.max(min, Math.round(number)))
 }
 
+function normalizeMiniIconStyle(value) {
+  const style = isObject(value) ? value : {}
+  const size = clampInt(style.size, LIMITS.miniIconSize, DEFAULT_MINI_ICON_STYLE.size)
+  return {
+    size,
+    scale: clampInt(style.scale, LIMITS.miniIconScale, DEFAULT_MINI_ICON_STYLE.scale),
+    // The outer toolbar is the button plus its 3 px padding on each side. Beyond half its height,
+    // CSS border-radius saturates and further changes would have no visible effect.
+    radius: clampInt(style.radius, { min: 0, max: Math.floor((size + 6) / 2) }, DEFAULT_MINI_ICON_STYLE.radius),
+  }
+}
+
 function shortString(value, max) {
   return typeof value === 'string' ? value.trim().slice(0, max) : ''
 }
@@ -370,6 +395,9 @@ function isObject(value) {
  * @property {'auto' | 'modifier'} trigger `modifier` shows it only while ⌥ / Alt is held.
  * @property {number} toolbarSize How many enabled skills sit on the toolbar; the rest go to the ⋯ menu.
  * @property {'full' | 'icons' | 'mini'} toolbarStyle Labelled buttons, icon buttons or a single expandable icon.
+ * @property {string} miniIcon A `mini-icon.*` file in the data directory, or '' for the default mark.
+ * @property {{ size: number, scale: number, radius: number }} miniIconStyle
+ *   Custom mini icon adjustments: the mini button size, image zoom (percent), and outer corner radius in px.
  * @property {Array<{ id: string, enabled: boolean, custom?: true, name?: string, icon?: string, prompt?: string }>} skills
  * @property {string[]} disabledApps Program names (as reported by the OS) where the toolbar never shows.
  * @property {string} nativeLanguage Language the user reads best; auto translation flips around it.

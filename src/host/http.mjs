@@ -8,6 +8,8 @@ export const ROUTE = '/dsh-selection'
 const MAX_BODY_BYTES = 256 * 1024
 /** A screenshot action's trial image arrives inline as base64; a Retina screenshot is a few megabytes. */
 const MAX_IMAGE_BODY_BYTES = 16 * 1024 * 1024
+/** A custom mini icon is at most 2 MB, which is a little under 3 MB as base64 plus JSON. */
+const MAX_ICON_BODY_BYTES = 4 * 1024 * 1024
 const KEEPALIVE_MS = 25_000
 
 /**
@@ -33,6 +35,8 @@ export function createHttpHandler(service, { log }) {
           return openEventStream(req, res, service)
         case 'PUT /api/settings':
           return sendJson(res, 200, { settings: service.saveSettings(await readJson(req)) })
+        case 'PUT /api/toolbar/icon':
+          return sendJson(res, 200, service.setToolbarIcon(await readJson(req, MAX_ICON_BODY_BYTES)))
         case 'POST /api/settings/reset':
           return sendJson(res, 200, { settings: service.resetSettings() })
         case 'POST /api/models/test':

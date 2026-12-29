@@ -1296,6 +1296,34 @@ describe('size reports', () => {
   })
 })
 
+describe('menu placement at screen edges', () => {
+  const mockBar = (page, { menuHeight = 200 } = {}) => {
+    placeCard(page, '.stage', { x: 18, y: 12, width: 0, height: 0 })
+    placeCard(page, '.bar', { x: 18, y: 12, width: 36, height: 36 })
+    placeCard(page, '.mini-button', { x: 21, y: 15, width: 30, height: 30 })
+    placeCard(page, '.menu', { x: 0, y: 0, width: 190, height: menuHeight })
+  }
+
+  test('a menu near the bottom-right corner opens above and shifts inside the screen without moving the bar', async () => {
+    const page = loadPage()
+    await openToolbar(page, { ...TOOLBAR, style: 'mini' })
+    mockBar(page)
+    page.bar.setMenuSpace({
+      origin: { x: 1400, y: 850 },
+      safe: { left: 6, top: 6, right: 1464, bottom: 950 },
+    })
+    page.bar.setMenu(true)
+    assert.equal(page.$('.menu').style.top, '-206px', 'the menu opens above the bar')
+    assert.equal(page.$('.menu').style.left, '-144px', 'the menu moves left to stay on screen')
+    assert.equal(page.body.style.paddingTop, '218px', 'the window gains space above the anchored bar')
+    assert.equal(page.body.style.paddingLeft, '162px', 'the window gains space left of the anchored bar')
+
+    page.bar.setMenu(false)
+    assert.equal(page.body.style.getPropertyValue('padding-top'), '')
+    assert.equal(page.body.style.getPropertyValue('padding-left'), '')
+  })
+})
+
 describe('drag and drop', () => {
   test('dragging a link or file over the page cannot navigate it', async () => {
     const page = loadPage()
@@ -1473,11 +1501,25 @@ describe('hover', () => {
     assert.deepEqual(hovered(page), [])
   })
 
+  test('the mini toolbar hover covers the outer bar, not only the inner button', async () => {
+    const page = loadPage()
+    await openToolbar(page, { ...TOOLBAR, style: 'mini' })
+    lay(page, { 1: '.mini-button', 2: '.bar' })
+    page.bar.pointer({ x: 1, y: 0 })
+    assert.deepEqual(hovered(page), ['card bar'])
+    assert.equal(page.$('.mini-button').hasAttribute('data-hover'), false)
+    page.bar.pointer({ x: 2, y: 0 })
+    assert.deepEqual(hovered(page), [])
+  })
+
   test('the stylesheet draws hover from data-hover, never from :hover', () => {
     const css = readFileSync(new URL('../ui/toolbar.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
     const selectors = [...css.matchAll(/([^{}]+)\{/g)].flatMap((match) => match[1].split(',')).map((selector) => selector.trim())
     assert.deepEqual(selectors.filter((selector) => selector.includes(':hover')), [])
     assert.ok(selectors.filter((selector) => selector.includes('[data-hover]')).length >= 5)
+    assert.ok(selectors.includes('[data-style="mini"] .bar[data-hover]'))
+    assert.match(css, /\[data-style="mini"\] \.bar\[data-hover\] \{ background: var\(--mini-hover\); \}/)
+    assert.match(css, /\[data-style="mini"\]\[data-menu="open"\] \.bar \{ background: var\(--mini-press\); \}/)
   })
 })
 
@@ -1514,6 +1556,105 @@ describe('mini toolbar', () => {
     assert.deepEqual(skillIds(page, '.menu-skills > button'), [...TOOLBAR.bar, ...TOOLBAR.more].map((skill) => skill.id))
     assert.equal(page.$('[data-menu-action="toolbar-style"]').textContent, 'Use the full toolbar')
     assert.equal(iconOf(page, page.$('[data-menu-action="toolbar-style"]')), 'maximize')
+  })
+
+  test('a custom icon is drawn as an image, can be replaced, and the built-in mark comes back when cleared', async () => {
+    const page = loadPage()
+    const first = 'data:image/png;base64,iVBORw0KGgo='
+    const second = 'data:image/png;base64,iVBORw0KGgoAAA=='
+    await openToolbar(page, { ...MINI, miniIcon: first })
+    const image = () => page.$('.mini-button img.mini-icon')
+    assert.equal(image().getAttribute('src'), first)
+    assert.equal(image().alt, '')
+    assert.equal(image().draggable, false)
+    assert.equal(page.$('.mini-button').querySelector('svg'), null, 'the built-in mark is replaced, not layered underneath')
+
+    page.bar.configure({ ...MINI, miniIcon: second })
+    assert.equal(image().getAttribute('src'), second)
+    page.bar.configure(MINI)
+    assert.equal(page.$('.mini-button').querySelector('img'), null)
+    assert.equal(page.$('.mini-button').innerHTML, brand(page), 'without a custom file the built-in mark is used')
+  })
+
+  test('a skill confirmation on a custom icon restores the image afterwards', async () => {
+    const page = loadPage()
+    const custom = 'data:image/png;base64,iVBORw0KGgo='
+    await openToolbar(page, { ...MINI, miniIcon: custom })
+    click(page, '.mini-button')
+    click(page, '[data-skill="copy"]')
+    page.bar.flash('copy')
+    assert.equal(iconOf(page, page.$('.mini-button')), 'check')
+    tick(1200)
+    assert.equal(page.$('.mini-button img.mini-icon').getAttribute('src'), custom)
+  })
+
+  test('icon adjustments set the mini button size, image zoom and outer radius', async () => {
+    const page = loadPage()
+    const custom = 'data:image/png;base64,iVBORw0KGgo='
+    await openToolbar(page, {
+      ...MINI,
+      miniIcon: custom,
+      miniIconStyle: { size: 42, scale: 150, radius: 15 },
+    })
+    const bar = page.$('.bar')
+    const mini = page.$('.mini-button')
+    const image = page.$('.mini-button .mini-icon')
+    assert.equal(image.style.transform, 'scale(1.5)')
+    assert.equal(mini.style.width, '42px')
+    assert.equal(mini.style.height, '42px')
+    assert.equal(bar.style.borderRadius, '15px')
+
+    page.bar.configure({
+      ...MINI,
+      miniIcon: custom,
+      miniIconStyle: { size: 28, scale: 80, radius: 0 },
+    })
+    assert.equal(image.style.transform, 'scale(0.8)')
+    assert.equal(mini.style.width, '28px')
+    assert.equal(mini.style.height, '28px')
+    assert.equal(bar.style.borderRadius, '0px')
+
+    page.bar.configure({ ...TOOLBAR, style: 'full', miniIcon: custom })
+    assert.equal(mini.style.getPropertyValue('width'), '', 'the full toolbar keeps its own button size')
+    assert.equal(bar.style.getPropertyValue('border-radius'), '', 'the full toolbar keeps its own radius')
+  })
+
+  test('resetting a custom icon restores the default button size and radius', async () => {
+    const page = loadPage()
+    const custom = 'data:image/png;base64,iVBORw0KGgo='
+    await openToolbar(page, {
+      ...MINI,
+      miniIcon: custom,
+      miniIconStyle: { size: 42, scale: 150, radius: 20 },
+    })
+    const bar = page.$('.bar')
+    const mini = page.$('.mini-button')
+    assert.equal(mini.style.width, '42px')
+    assert.equal(bar.style.borderRadius, '20px')
+
+    page.bar.configure({ ...MINI, miniIcon: null, miniIconStyle: { size: 30, scale: 100, radius: 10 } })
+    assert.equal(page.$('.mini-button').querySelector('img'), null)
+    assert.equal(page.$('.mini-button').innerHTML, brand(page), 'the built-in mark is shown again')
+    assert.equal(mini.style.width, '30px')
+    assert.equal(bar.style.borderRadius, '10px', 'the default outer radius comes back with the default icon')
+
+    page.bar.configure({ ...MINI, miniIcon: null, miniIconStyle: { size: 40, scale: 150, radius: 0 } })
+    assert.equal(mini.style.width, '30px')
+    assert.equal(bar.style.borderRadius, '10px', 'old custom values do not make the default mark square')
+  })
+
+  test('the corner radius is capped at half the outer toolbar height', async () => {
+    const page = loadPage()
+    const custom = 'data:image/png;base64,iVBORw0KGgo='
+    await openToolbar(page, {
+      ...MINI,
+      miniIcon: custom,
+      miniIconStyle: { size: 30, scale: 100, radius: 40 },
+    })
+    const bar = page.$('.bar')
+    assert.equal(bar.style.borderRadius, '18px')
+    page.bar.configure({ ...MINI, miniIcon: custom, miniIconStyle: { size: 48, scale: 100, radius: 40 } })
+    assert.equal(bar.style.borderRadius, '27px')
   })
 
   test('resting the pointer on the icon opens the menu; passing over it does not', async () => {

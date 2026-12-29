@@ -544,6 +544,18 @@ describe('worker controller: closing', () => {
 })
 
 describe('worker controller: toolbar style', () => {
+  test('a custom mini icon is passed to the page, and absent configurations use the built-in mark', () => {
+    const custom = 'data:image/png;base64,iVBORw0KGgo='
+    const miniIconStyle = { size: 40, scale: 150, radius: 15 }
+    const { overlay } = setup({ ...CONFIG, miniIcon: custom, miniIconStyle })
+    const [, toolbar] = overlay.named('configure').at(-1)
+    assert.equal(toolbar.miniIcon, custom)
+    assert.deepEqual(toolbar.miniIconStyle, miniIconStyle)
+    const plain = setup()
+    assert.equal(plain.overlay.named('configure').at(-1)[1].miniIcon, null)
+    assert.equal(plain.overlay.named('configure').at(-1)[1].miniIconStyle, null)
+  })
+
   test('the toolbar menu swaps full and mini where the toolbar is, and the Host saves the choice', () => {
     const { controller, overlay, sent, select } = setup()
     assert.equal(overlay.named('configure').at(-1)[1].style, 'full')

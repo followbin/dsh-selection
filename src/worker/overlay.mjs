@@ -5,7 +5,7 @@ import { Application } from '@webviewjs/webview'
 import { dataDirectory } from '../shared/paths.mjs'
 import { createNativeWindowTweaks, plainOverlayWindow } from './native-window.mjs'
 import { pageHtml } from './page.mjs'
-import { fitWindow, logicalPoint, place, roomBelow } from './placement.mjs'
+import { fitWindow, logicalPoint, place, roomBelow, SCREEN_INSET } from './placement.mjs'
 
 const PUMP_VISIBLE_MS = 16
 const PUMP_HIDDEN_MS = 250
@@ -155,10 +155,24 @@ export async function createOverlay({ onMessage, log }) {
       : { x: toLogical(anchor).x - layout.primary.x, y: placement.top - layout.primary.y }
     const next = fitWindow({ origin, layout, screen: display })
     const scale = display?.scale || 1
-    if (bounds && appliedScale === scale && Object.keys(next).every((key) => next[key] === bounds[key])) return
-    bounds = next
-    appliedScale = scale
-    overlayWindow.setBounds(bounds, scale)
+    if (!bounds || appliedScale !== scale || Object.keys(next).some((key) => next[key] !== bounds[key])) {
+      bounds = next
+      appliedScale = scale
+      overlayWindow.setBounds(bounds, scale)
+    }
+    if (mode === 'bar' && display && bounds && layoutOf.bar.hits.length === 1) {
+      // The page places the menu before opening it. Give it the screen room around the fixed bar so
+      // the menu can flip instead of the overlay moving the bar while the pointer is on the menu.
+      call('setMenuSpace', {
+        origin: { x: bounds.x, y: bounds.y },
+        safe: {
+          left: display.x + SCREEN_INSET,
+          top: display.y + SCREEN_INSET,
+          right: display.x + display.width - SCREEN_INSET,
+          bottom: display.y + display.height - SCREEN_INSET,
+        },
+      })
+    }
   }
 
   /** The panel scrolls inside instead of growing past its room, so the window never has to move. */
@@ -188,7 +202,7 @@ export async function createOverlay({ onMessage, log }) {
   }
 
   return {
-    /** @param {{ bar: object[], more: object[], style: 'full' | 'icons' | 'mini' }} toolbar Skills on the toolbar and in its menu, and how the toolbar is drawn. */
+    /** @param {{ bar: object[], more: object[], style: 'full' | 'icons' | 'mini', miniIcon?: string | null, miniIconStyle?: object | null }} toolbar Skills on the toolbar and in its menu, how the toolbar is drawn, and its custom mini icon and adjustments. */
     configure: (toolbar) => call('configure', toolbar),
     /** @param {Anchor} point In selection-hook coordinates. */
     showBar(point) {

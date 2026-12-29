@@ -6,6 +6,7 @@ import { after, describe, test } from 'node:test'
 import {
   BUILTIN_SKILLS, LIMITS, createSettingsStore, defaultSettings, enabledSkills, findSkill, normalizeSettings, searchTemplate,
 } from '../src/host/settings.mjs'
+import { MINI_ICON_FILES } from '../src/host/mini-icon.mjs'
 
 describe('normalizeSettings', () => {
   test('the toolbar style is full unless it is icons or mini', () => {
@@ -13,6 +14,40 @@ describe('normalizeSettings', () => {
     assert.equal(normalizeSettings({ toolbarStyle: 'icons' }).toolbarStyle, 'icons')
     assert.equal(normalizeSettings({ toolbarStyle: 'mini' }).toolbarStyle, 'mini')
     for (const toolbarStyle of ['ICONS', 'MINI', 'compact', 1, null, undefined]) assert.equal(normalizeSettings({ toolbarStyle }).toolbarStyle, 'full')
+  })
+
+  test('the mini icon is a known copied file name, or empty for the built-in mark', () => {
+    assert.equal(defaultSettings().miniIcon, '')
+    for (const file of MINI_ICON_FILES) assert.equal(normalizeSettings({ miniIcon: file }).miniIcon, file)
+    for (const miniIcon of ['mini-icon.svg', '../mini-icon.png', '/tmp/mini-icon.png', 'mini-icon.png.bak', 1, null, undefined]) {
+      assert.equal(normalizeSettings({ miniIcon }).miniIcon, '')
+    }
+  })
+
+  test('mini icon adjustments are clamped and invalid parts fall back to defaults', () => {
+    assert.deepEqual(defaultSettings().miniIconStyle, { size: 30, scale: 100, radius: 10 })
+    assert.deepEqual(LIMITS.miniIconScale, { min: 50, max: 300 })
+    assert.deepEqual(LIMITS.miniIconRadius, { min: 0, max: 27 })
+    const clamped = normalizeSettings({ miniIcon: 'mini-icon.png', miniIconStyle: { size: 99, scale: 500, radius: 99 } })
+    assert.deepEqual(clamped.miniIconStyle, {
+      size: LIMITS.miniIconSize.max,
+      scale: LIMITS.miniIconScale.max,
+      radius: LIMITS.miniIconRadius.max,
+    })
+    for (const miniIconStyle of [null, 'x', [], { size: 'big', scale: 'big', radius: undefined }]) {
+      assert.deepEqual(normalizeSettings({ miniIcon: 'mini-icon.png', miniIconStyle }).miniIconStyle, defaultSettings().miniIconStyle)
+    }
+    assert.deepEqual(
+      normalizeSettings({ miniIconStyle: { size: 40, scale: 150, radius: 0 } }).miniIconStyle,
+      defaultSettings().miniIconStyle,
+      'without a custom icon, old adjustment values do not affect the default mark',
+    )
+    assert.deepEqual(
+      normalizeSettings({ miniIcon: 'mini-icon.png', miniIconStyle: { size: 40, scale: 150, radius: 15 } }).miniIconStyle,
+      { size: 40, scale: 150, radius: 15 },
+    )
+    assert.equal(normalizeSettings({ miniIcon: 'mini-icon.png', miniIconStyle: { size: 30, radius: 40 } }).miniIconStyle.radius, 18)
+    assert.equal(normalizeSettings({ miniIcon: 'mini-icon.png', miniIconStyle: { size: 48, radius: 40 } }).miniIconStyle.radius, 27)
   })
 
   test('defaults survive a round trip unchanged', () => {

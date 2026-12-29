@@ -38,6 +38,10 @@
   let locale = (navigator.language || 'en').toLowerCase().startsWith('zh') ? 'zh' : 'en'
   let t = STRINGS[locale]
   const icons = window.DSH_ICONS || {}
+  const DEFAULT_MINI_ICON_STYLE = { size: 30, scale: 100, radius: 10 }
+  let miniIcon = null
+  let miniIconStyle = { ...DEFAULT_MINI_ICON_STYLE }
+  let style = 'full'
   const body = document.body
   const $ = (selector) => document.querySelector(selector)
   const post = (message) => window.ipc.postMessage(JSON.stringify(message))
@@ -45,6 +49,8 @@
   const nameOf = (skill) => (typeof skill.name === 'string' ? skill.name : skill.name[locale] || skill.name.en)
 
   const els = {
+    bar: $('.bar'),
+    stage: $('.stage'),
     barSkills: $('.bar-skills'),
     more: $('.more-button'),
     mini: $('.mini-button'),
@@ -66,6 +72,15 @@
     send: $('.composer .send'),
     panelBody: $('.panel-body'),
   }
+  const basePadding = (() => {
+    const computed = getComputedStyle(body)
+    return {
+      top: parseFloat(computed.paddingTop),
+      right: parseFloat(computed.paddingRight),
+      bottom: parseFloat(computed.paddingBottom),
+      left: parseFloat(computed.paddingLeft),
+    }
+  })()
 
   // Static labels, again whenever the language changes.
   function applyStaticStrings() {
@@ -78,15 +93,57 @@
   }
   applyStaticStrings()
   els.more.innerHTML = icon('more')
-  els.mini.innerHTML = window.DSH_BRAND || icon('sparkles')
+  drawMiniIcon()
   for (const [tool, name] of [['pin', 'pin'], ['copy', 'copy'], ['retry', 'retry'], ['close', 'close']]) {
     $(`[data-tool="${tool}"]`).innerHTML = icon(name)
   }
   els.send.innerHTML = icon('send')
 
+  function drawMiniIcon() {
+    if (!miniIcon) {
+      els.mini.innerHTML = window.DSH_BRAND || icon('sparkles')
+      applyMiniIconStyle()
+      return
+    }
+    const image = document.createElement('img')
+    image.className = 'mini-icon'
+    image.src = miniIcon
+    image.alt = ''
+    image.draggable = false
+    els.mini.replaceChildren(image)
+    applyMiniIconStyle()
+  }
+
+  function applyMiniIconStyle() {
+    const shownStyle = miniIcon ? miniIconStyle : DEFAULT_MINI_ICON_STYLE
+    if (style === 'mini') {
+      els.bar.style.borderRadius = `${shownStyle.radius}px`
+      els.mini.style.width = `${shownStyle.size}px`
+      els.mini.style.height = `${shownStyle.size}px`
+    } else {
+      els.bar.style.removeProperty('border-radius')
+      els.mini.style.removeProperty('width')
+      els.mini.style.removeProperty('height')
+    }
+    const image = els.mini.querySelector('img.mini-icon')
+    if (image) image.style.transform = `scale(${shownStyle.scale / 100})`
+  }
+
+  function normalizeMiniIconStyle(value) {
+    const read = (key, min, max) => {
+      const number = value?.[key]
+      return Number.isFinite(number) ? Math.min(max, Math.max(min, Math.round(number))) : DEFAULT_MINI_ICON_STYLE[key]
+    }
+    const size = read('size', 24, 48)
+    return {
+      size,
+      scale: read('scale', 50, 300),
+      radius: read('radius', 0, Math.floor((size + 6) / 2)),
+    }
+  }
+
   const emptyState = (requestId = null, pending = false) => ({ requestId, text: '', turn: null, pending, failure: null })
   let skills = { bar: [], more: [] }
-  let style = 'full'
   // The mini toolbar opens its menu once the pointer rests on the icon, and closes it once the pointer
   // has been out of the window for a moment.
   const HOVER_OPEN_MS = 120
@@ -95,6 +152,10 @@
   let closeTimer = null
   /** The control drawn as hovered. */
   let hovered = null
+  /** The element that actually carries the hover colour (the outer bar in mini mode). */
+  let hoveredArea = null
+  /** Screen room supplied by the overlay before a menu is measured and placed. */
+  let menuSpace = null
 
   function drawButton(button, glyph, label) {
     button.innerHTML = icon(glyph)
@@ -126,8 +187,9 @@
   }
 
   function clearHover() {
-    hovered?.removeAttribute('data-hover')
+    hoveredArea?.removeAttribute('data-hover')
     hovered = null
+    hoveredArea = null
   }
   let state = emptyState()
   let renderTimer = null
@@ -147,15 +209,77 @@
   function setMenu(open) {
     stopHoverTimers()
     if (open) {
-      const bar = $('.bar')
-      const button = style === 'mini' ? els.mini : els.more
-      els.menu.style.left = `${bar.offsetLeft + button.offsetLeft - 6}px`
-      els.menu.style.top = `${bar.offsetTop + bar.offsetHeight + 6}px`
+      if (body.dataset.menu !== 'open') positionMenu()
+    } else {
+      resetMenuPlacement()
     }
     body.dataset.menu = open ? 'open' : 'closed'
     els.more.setAttribute('aria-expanded', String(open && style !== 'mini'))
     els.mini.setAttribute('aria-expanded', String(open && style === 'mini'))
     queueSize()
+  }
+
+  function measureMenu() {
+    const display = els.menu.style.display
+    const visibility = els.menu.style.visibility
+    els.menu.style.display = 'block'
+    els.menu.style.visibility = 'hidden'
+    const rect = els.menu.getBoundingClientRect()
+    els.menu.style.display = display
+    els.menu.style.visibility = visibility
+    return { width: rect.width, height: rect.height }
+  }
+
+  function resetMenuPlacement() {
+    body.style.removeProperty('padding-top')
+    body.style.removeProperty('padding-left')
+    els.menu.style.removeProperty('max-height')
+    els.menu.style.removeProperty('overflow-y')
+  }
+
+  function positionMenu() {
+    resetMenuPlacement()
+    const button = style === 'mini' ? els.mini : els.more
+    const barRect = els.bar.getBoundingClientRect()
+    const buttonRect = button.getBoundingClientRect()
+    const stageRect = els.stage.getBoundingClientRect()
+    const menuSize = measureMenu()
+    let left = buttonRect.left - stageRect.left - 6
+    let top = barRect.bottom - stageRect.top + 6
+    if (menuSpace && menuSize.width > 0 && menuSize.height > 0) {
+      const gap = 6
+      const { origin, safe } = menuSpace
+      const barTop = origin.y + barRect.top
+      const barBottom = origin.y + barRect.bottom
+      const belowTop = barBottom + gap
+      const aboveTop = barTop - gap - menuSize.height
+      const fitsBelow = belowTop + menuSize.height <= safe.bottom + 0.5
+      const fitsAbove = aboveTop >= safe.top - 0.5
+      const above = !fitsBelow && (fitsAbove || barTop - safe.top > safe.bottom - barBottom)
+      let topScreen = above ? aboveTop : belowTop
+      let maxHeight = null
+      if (!fitsBelow && !fitsAbove) {
+        maxHeight = Math.max(0, Math.floor(above ? barTop - gap - safe.top : safe.bottom - belowTop))
+        if (above) topScreen = safe.top
+      }
+      const preferredLeft = origin.x + buttonRect.left - gap
+      const maxLeft = Math.max(safe.left, safe.right - menuSize.width)
+      const leftScreen = Math.min(Math.max(preferredLeft, safe.left), maxLeft)
+      left = leftScreen - (origin.x + stageRect.left)
+      top = topScreen - (origin.y + stageRect.top)
+      const extraLeft = Math.max(0, -left)
+      const extraTop = Math.max(0, -top)
+      if (extraLeft) body.style.paddingLeft = `${basePadding.left + extraLeft}px`
+      else body.style.removeProperty('padding-left')
+      if (extraTop) body.style.paddingTop = `${basePadding.top + extraTop}px`
+      else body.style.removeProperty('padding-top')
+      if (maxHeight !== null) {
+        els.menu.style.maxHeight = `${maxHeight}px`
+        els.menu.style.overflowY = 'auto'
+      }
+    }
+    els.menu.style.left = `${left}px`
+    els.menu.style.top = `${top}px`
   }
 
   // Whether the reader is at the end of the conversation. New text keeps the end in view until they
@@ -207,6 +331,9 @@
   }
 
   window.bar = {
+    setMenuSpace(space) {
+      menuSpace = space && space.origin && space.safe ? space : null
+    },
     configure(next) {
       if ((next.locale === 'zh' || next.locale === 'en') && next.locale !== locale) {
         locale = next.locale
@@ -216,8 +343,17 @@
       skills = next
       const nextStyle = ['mini', 'icons'].includes(next.style) ? next.style : 'full'
       if (nextStyle !== style) {
-        setMenu(false)
         style = nextStyle
+        setMenu(false)
+        clearHover()
+      }
+      miniIconStyle = normalizeMiniIconStyle(next.miniIconStyle)
+      const nextIcon = typeof next.miniIcon === 'string' && next.miniIcon.startsWith('data:image/') ? next.miniIcon : null
+      if (nextIcon !== miniIcon) {
+        miniIcon = nextIcon
+        drawMiniIcon()
+      } else {
+        applyMiniIconStyle()
       }
       body.dataset.style = style
       // The mini toolbar has no skill buttons of its own: every skill is in its menu.
@@ -239,6 +375,7 @@
     },
     showPanel({ skill, text, app, languages, translateTarget }) {
       clearHover()
+      resetMenuPlacement()
       body.dataset.mode = 'panel'
       body.dataset.menu = 'closed'
       body.dataset.kind = skill.kind === 'ask' ? 'ask' : skill.id === 'translate' ? 'translate' : 'prompt'
@@ -345,10 +482,12 @@
     pointer(point) {
       const target = point ? document.elementFromPoint(point.x, point.y) : null
       const control = target?.closest('button, select, a') ?? null
-      if (control !== hovered) {
+      const area = style === 'mini' && control === els.mini ? els.bar : control
+      if (control !== hovered || area !== hoveredArea) {
         clearHover()
-        control?.setAttribute('data-hover', '')
+        area?.setAttribute('data-hover', '')
         hovered = control
+        hoveredArea = area
       }
       if (style !== 'mini' || body.dataset.mode !== 'bar') return
       if (body.dataset.menu !== 'open') {
@@ -368,6 +507,7 @@
     reset() {
       stopHoverTimers()
       clearHover()
+      resetMenuPlacement()
       body.dataset.mode = 'hidden'
       body.dataset.menu = 'closed'
       if (document.activeElement) document.activeElement.blur()
@@ -412,10 +552,6 @@
 
   // Report the window size the visible cards need, which card the window is anchored on, and every
   // clickable card so clicks on the transparent margin fall through to the app underneath.
-  const padding = (() => {
-    const style = getComputedStyle(body)
-    return { right: parseFloat(style.paddingRight), bottom: parseFloat(style.paddingBottom) }
-  })()
   let sizeQueued = false
   // Batched per task; reading layout synchronously forces it even when nothing is being painted.
   function queueSize() {
@@ -431,8 +567,8 @@
       post({
         type: 'size',
         mode,
-        width: Math.ceil(Math.max(...rects.map((rect) => rect.right)) + padding.right),
-        height: Math.ceil(Math.max(...rects.map((rect) => rect.bottom)) + padding.bottom),
+        width: Math.ceil(Math.max(...rects.map((rect) => rect.right)) + basePadding.right),
+        height: Math.ceil(Math.max(...rects.map((rect) => rect.bottom)) + basePadding.bottom),
         primary: asRect(rects[0]),
         hits: rects.map(asRect),
       })

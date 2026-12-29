@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, describe, test } from 'node:test'
 import { BadRequest, createSelectionService } from '../src/host/service.mjs'
+import { DEFAULT_MINI_ICON_STYLE } from '../src/host/settings.mjs'
 
 const directory = mkdtempSync(join(tmpdir(), 'dsh-selection-service-'))
 after(() => rmSync(directory, { recursive: true, force: true }))
@@ -116,12 +117,77 @@ describe('selection service with a toolbar process', () => {
     assert.equal(type, 'config')
     assert.deepEqual(Object.keys(config).filter((key) => key !== 'locale').sort(), [
       'clipboardFallback', 'disabledApps', 'enabled', 'languages', 'maxTextLength',
-      'searchTemplate', 'skills', 'toolbarSize', 'toolbarStyle', 'translateTarget', 'trigger',
+      'miniIcon', 'miniIconStyle', 'searchTemplate', 'skills', 'toolbarSize', 'toolbarStyle', 'translateTarget', 'trigger',
     ])
     assert.ok(!JSON.stringify(config).includes('Secret prompt'), 'custom prompts stay in the Host')
     assert.match(config.searchTemplate, /%s/)
     service.saveSettings({ toolbarSize: 3 })
     assert.equal(worker.sent.at(-1).config.toolbarSize, 3)
+    await service.dispose()
+  })
+
+  test('a chosen local image is copied into the plugin data, replaces the old icon, and reaches the worker', async () => {
+    const { service, worker } = start('w-icon')
+    const events = []
+    service.subscribe((event, data) => events.push([event, data]))
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
+    const pngUrl = `data:image/png;base64,${png.toString('base64')}`
+    const first = service.setToolbarIcon({ image: pngUrl })
+    assert.equal(first.settings.miniIcon, 'mini-icon.png')
+    assert.equal(first.miniIcon, pngUrl)
+    assert.deepEqual(readFileSync(join(directory, 'w-icon', 'mini-icon.png')), png)
+    assert.equal(service.getState().miniIcon, pngUrl)
+    assert.equal(worker.sent.at(-1).config.miniIcon, pngUrl)
+    assert.equal(events.filter(([event]) => event === 'icon').at(-1)[1], pngUrl)
+
+    const style = { size: 40, scale: 150, radius: 15 }
+    service.saveSettings({ miniIconStyle: style })
+    assert.deepEqual(service.getState().settings.miniIconStyle, style)
+    assert.deepEqual(worker.sent.at(-1).config.miniIconStyle, style)
+
+    const replacement = Buffer.concat([png, Buffer.from([0])])
+    const replacementUrl = `data:image/png;base64,${replacement.toString('base64')}`
+    const sentBefore = worker.sent.length
+    service.setToolbarIcon({ image: replacementUrl })
+    assert.equal(worker.sent.length, sentBefore + 1, 'the same file name still updates the worker')
+    assert.equal(worker.sent.at(-1).config.miniIcon, replacementUrl)
+    assert.equal(events.filter(([event]) => event === 'icon').at(-1)[1], replacementUrl)
+    assert.deepEqual(readFileSync(join(directory, 'w-icon', 'mini-icon.png')), replacement)
+
+    const jpegUrl = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2w=='
+    const jpeg = service.setToolbarIcon({ image: jpegUrl })
+    assert.equal(jpeg.settings.miniIcon, 'mini-icon.jpg')
+    assert.equal(jpeg.miniIcon, jpegUrl)
+    assert.equal(worker.sent.at(-1).config.miniIcon, jpegUrl)
+    assert.equal(existsSync(join(directory, 'w-icon', 'mini-icon.png')), false, 'the old icon is cleaned up')
+    assert.equal(existsSync(join(directory, 'w-icon', 'mini-icon.jpg')), true)
+
+    const cleared = service.setToolbarIcon({ image: null })
+    assert.equal(cleared.settings.miniIcon, '')
+    assert.equal(cleared.miniIcon, null)
+    assert.deepEqual(cleared.settings.miniIconStyle, DEFAULT_MINI_ICON_STYLE, 'reset restores the default icon adjustments')
+    assert.equal(worker.sent.at(-1).config.miniIcon, null)
+    assert.deepEqual(worker.sent.at(-1).config.miniIconStyle, DEFAULT_MINI_ICON_STYLE)
+    assert.equal(existsSync(join(directory, 'w-icon', 'mini-icon.jpg')), false)
+    await service.dispose()
+  })
+
+  test('bad icon uploads are refused without touching the current icon, and restoring defaults removes it', async () => {
+    const { service, worker } = start('w-icon-reset')
+    const pngUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+    service.setToolbarIcon({ image: pngUrl })
+    writeFileSync(join(directory, 'w-icon-reset', 'mini-icon.gif'), 'an old copy')
+    assert.throws(() => service.setToolbarIcon({ image: 'data:image/svg+xml;base64,PHN2Zy8+' }), BadRequest)
+    assert.throws(() => service.setToolbarIcon({ image: 'not an image' }), BadRequest)
+    assert.throws(() => service.setToolbarIcon({}), BadRequest)
+    assert.equal(service.getState().settings.miniIcon, 'mini-icon.png')
+    assert.equal(service.getState().miniIcon, pngUrl)
+    service.resetSettings()
+    assert.equal(service.getState().settings.miniIcon, '')
+    assert.equal(service.getState().miniIcon, null)
+    assert.equal(worker.sent.at(-1).config.miniIcon, null)
+    assert.equal(existsSync(join(directory, 'w-icon-reset', 'mini-icon.png')), false)
+    assert.equal(existsSync(join(directory, 'w-icon-reset', 'mini-icon.gif')), false, 'old copies are cleaned too')
     await service.dispose()
   })
 

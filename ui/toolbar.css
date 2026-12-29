@@ -6,6 +6,8 @@
   --hairline: rgba(0, 0, 0, 0.08);
   --hover: rgba(0, 0, 0, 0.05);
   --press: rgba(0, 0, 0, 0.09);
+  --mini-hover: #ececef;
+  --mini-press: #e1e1e6;
   --accent: #4d6bfe;
   --danger: #d4302b;
   --shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 2px 6px rgba(0, 0, 0, 0.06), 0 8px 20px rgba(0, 0, 0, 0.1);
@@ -21,6 +23,8 @@
     --hairline: rgba(255, 255, 255, 0.1);
     --hover: rgba(255, 255, 255, 0.07);
     --press: rgba(255, 255, 255, 0.12);
+    --mini-hover: #3c3c41;
+    --mini-press: #48484e;
     --accent: #8197ff;
     --danger: #ff6b63;
     --shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 2px 6px rgba(0, 0, 0, 0.3), 0 8px 20px rgba(0, 0, 0, 0.4);
@@ -68,7 +72,11 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
 /* Mini toolbar: one icon, and every skill in its menu. */
 .mini-button { display: none; color: var(--accent); }
 .mini-button svg { width: 20px; height: 20px; }
-[data-style="mini"] .bar { padding: 3px; border-radius: 10px; }
+.mini-button .mini-icon { display: block; width: 20px; height: 20px; object-fit: contain; transform-origin: center; }
+[data-style="mini"] .mini-button[data-hover], [data-style="mini"] .mini-button[aria-expanded="true"] { background: none; }
+[data-style="mini"] .bar[data-hover] { background: var(--mini-hover); }
+[data-style="mini"][data-menu="open"] .bar { background: var(--mini-press); }
+[data-style="mini"] .bar { padding: 3px; border-radius: 10px; overflow: hidden; }
 [data-style="mini"] .bar-skills, [data-style="mini"] .divider, [data-style="mini"] .more-button { display: none; }
 [data-style="mini"] .mini-button { display: inline-flex; }
 
