@@ -62,7 +62,7 @@ function fakeWorker() {
   worker.start = (options) => {
     // The screenshot worker is started through the same launcher; it is kept apart so these
     // tests drive the selection toolbar's process only.
-    if (options.workerPath.includes('/capture/')) {
+    if (options.workerPath.endsWith(join('capture', 'worker', 'main.mjs'))) {
       worker.capture = { options, sent: [] }
       options.onState({ state: 'running', pid: 2 })
       return { send: (message) => worker.capture.sent.push(message), restart() {}, stop: async () => options.onState({ state: 'stopped', pid: null }) }
@@ -140,6 +140,17 @@ describe('selection service with a toolbar process', () => {
     await service.dispose()
   })
 
+  test('model errors can reach the panel without logging an echoed selection', async (t) => {
+    const failing = { ...llm, prepareCall: async () => { throw new Error('synthetic selection') } }
+    const { service, worker, logs } = start('w-private-error', { getLlm: () => failing })
+    t.after(() => service.dispose())
+    worker.emit({ type: 'run', requestId: 'err', skillId: 'translate', text: 'synthetic selection' })
+    await until(() => worker.sent.some((message) => message.done))
+    assert.equal(worker.sent.at(-1).error.detail, 'synthetic selection')
+    assert.equal(logs.find((entry) => entry.message === 'skill failed').fields.code, 'MODEL_FAILED')
+    assert.ok(!JSON.stringify(logs).includes('synthetic selection'))
+  })
+
   test('an unknown skill comes back as a coded failure', async () => {
     const { service, worker } = start('w-unknown')
     worker.emit({ type: 'run', requestId: 'r2', skillId: 'no-such-skill', text: 'x' })
@@ -188,10 +199,17 @@ describe('selection service with a toolbar process', () => {
     const { service, worker } = start('w-style')
     const events = []
     service.subscribe((event, data) => events.push([event, data]))
-    for (const style of ['tiny', 7, 'mini']) worker.emit({ type: 'toolbar-style', style })
-    assert.equal(service.getState().settings.toolbarStyle, 'mini')
-    assert.equal(worker.sent.at(-1).config.toolbarStyle, 'mini')
-    assert.ok(events.some(([event, data]) => event === 'settings' && data.toolbarStyle === 'mini'), 'the settings page follows')
+    for (const style of ['mini', 'icons']) {
+      for (const ignored of ['tiny', 7, 'ICONS']) {
+        const current = service.getState().settings.toolbarStyle
+        worker.emit({ type: 'toolbar-style', style: ignored })
+        assert.equal(service.getState().settings.toolbarStyle, current, `unknown style ${JSON.stringify(ignored)} is ignored`)
+      }
+      worker.emit({ type: 'toolbar-style', style })
+      assert.equal(service.getState().settings.toolbarStyle, style)
+      assert.equal(worker.sent.at(-1).config.toolbarStyle, style)
+      assert.ok(events.some(([event, data]) => event === 'settings' && data.toolbarStyle === style), 'the settings page follows')
+    }
     await service.dispose()
   })
 

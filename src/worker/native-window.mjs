@@ -1,7 +1,7 @@
 // Window behaviour @webviewjs/webview does not expose: no Dock icon, clicks that do not steal focus,
 // and a level above full-screen apps. System APIs are called through koffi, so nothing is compiled.
-// The Windows branch has not been run on real hardware yet.
 import { createRequire } from 'node:module'
+import { physicalRect } from './placement.mjs'
 
 const require = createRequire(import.meta.url)
 
@@ -22,7 +22,7 @@ function loadKoffi() {
  * Controls one overlay window. Coordinates are logical screen points with a top-left origin,
  * matching what selection-hook reports.
  * @typedef {object} OverlayWindow
- * @property {(rect: { x: number, y: number, width: number, height: number }) => void} setBounds
+ * @property {(rect: { x: number, y: number, width: number, height: number }, scale?: number) => void} setBounds
  * @property {() => void} showInactive Shows the window without activating the app.
  * @property {() => void} hide
  * @property {(keyable: boolean) => void} setKeyable Lets the window take keyboard input (the ask box) or not.
@@ -33,7 +33,8 @@ function loadKoffi() {
  * @typedef {object} NativeWindowTweaks
  * @property {() => void} preventActivation Keeps this process from ever activating; call before the first event pump.
  * @property {() => void} hideFromDock
- * @property {(point: { x: number, y: number }) => ({ x: number, y: number, width: number, height: number } | null)} displayBoundsAt
+ * @property {(point: { x: number, y: number }) => ({ x: number, y: number, width: number, height: number, scale?: number } | null)} displayBoundsAt
+ * @property {() => ({ x: number, y: number } | null)} [cursorPosition] Physical cursor during Windows drags.
  * @property {(win: any) => OverlayWindow} adopt Turns a @webviewjs window into a floating overlay.
  */
 
@@ -253,8 +254,15 @@ function macTweaks(koffi) {
   }
 }
 
-function windowsTweaks(koffi) {
+export function windowsTweaks(koffi) {
   const user32 = koffi.load('user32.dll')
+  const shcore = koffi.load('shcore.dll')
+  const rect = koffi.struct('SelectionRect', { left: 'int32_t', top: 'int32_t', right: 'int32_t', bottom: 'int32_t' })
+  const monitorInfo = koffi.struct('SelectionMonitor', { size: 'uint32_t', monitor: rect, work: rect, flags: 'uint32_t' })
+  const monitorAt = user32.func('intptr_t __stdcall MonitorFromRect(const SelectionRect *area, uint32_t flags)')
+  const getInfo = user32.func('bool __stdcall GetMonitorInfoW(intptr_t monitor, _Inout_ SelectionMonitor *info)')
+  const getDpi = shcore.func('int32_t __stdcall GetDpiForMonitor(intptr_t monitor, int type, void *x, void *y)')
+  const cursor = user32.func('bool __stdcall GetCursorPos(void *point)')
   const getLong = user32.func('intptr_t __stdcall GetWindowLongPtrW(void *hwnd, int index)')
   const setLong = user32.func('intptr_t __stdcall SetWindowLongPtrW(void *hwnd, int index, intptr_t value)')
   const showWindow = user32.func('bool __stdcall ShowWindow(void *hwnd, int cmd)')
@@ -273,7 +281,20 @@ function windowsTweaks(koffi) {
   return {
     preventActivation() {},
     hideFromDock() {},
-    displayBoundsAt: () => null,
+    // Pick the display in virtual desktop pixels, before converting anything to CSS units.
+    displayBoundsAt({ x, y }) {
+      const monitor = monitorAt({ left: x, top: y, right: x + 1, bottom: y + 1 }, 2 /* nearest */)
+      const info = { size: koffi.sizeof(monitorInfo), monitor: {}, work: {}, flags: 0 }
+      const dpi = new Uint32Array(2)
+      if (!monitor || !getInfo(monitor, info) || getDpi(monitor, 0, dpi, dpi.subarray(1)) !== 0 || !dpi[0]) return null
+      const scale = dpi[0] / 96
+      const { left, top, right, bottom } = info.work
+      return { x: left / scale, y: top / scale, width: (right - left) / scale, height: (bottom - top) / scale, scale }
+    },
+    cursorPosition() {
+      const point = new Int32Array(2)
+      return cursor(point) ? { x: point[0], y: point[1] } : null
+    },
     adopt(win) {
       const hwnd = win.getNativeHandle()
       const isForeground = () => {
@@ -286,10 +307,11 @@ function windowsTweaks(koffi) {
       const base = BigInt(getLong(hwnd, GWL_EXSTYLE)) | WS_EX_TOPMOST | WS_EX_TOOLWINDOW
       setLong(hwnd, GWL_EXSTYLE, base | WS_EX_NOACTIVATE)
       return {
-        // The overlay converts selection-hook's physical pixels to logical ones before calling this.
-        setBounds(rect) {
-          win.setSize(rect.width, rect.height, true)
-          win.setPosition(rect.x, rect.y, true)
+        // The window's old DPI can belong to a different screen. Move and resize together
+        // at the target DPI, leaving the foreground application and Z order alone.
+        setBounds(rect, scale = 1) {
+          const { x, y, width, height } = physicalRect(rect, scale)
+          setPos(hwnd, 0, x, y, width, height, 0x4 | 0x10)
         },
         showInactive() {
           showWindow(hwnd, SW_SHOWNOACTIVATE)

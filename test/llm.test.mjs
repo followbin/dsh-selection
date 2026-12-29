@@ -9,7 +9,7 @@ function fakeLlm({ routes = { 'deepseek-account': ['deepseek-pro', 'deepseek-fla
     listModels: async (provider) => routes[provider].map((id) => ({ id })),
     prepareCall: async (options) => {
       calls.push(options)
-      if (rejectOff && options.reasoningEffort === 'off') throw new Error('unsupported effort')
+      if (rejectOff && options.reasoningEffort === 'off') throw Object.assign(new Error('unsupported effort'), { code: 'UNSUPPORTED_REASONING_EFFORT' })
       return {
         config: { ...options },
         async *stream(request) {
@@ -29,13 +29,17 @@ const collect = async (iterable) => {
 }
 
 describe('model client', () => {
-  test('prefers DeepSeek Flash, honours an explicit route, falls back to the first one', async () => {
+  test('only Auto may fall back to Flash or another available route', async () => {
     const client = createModelClient({ getLlm: () => fakeLlm() })
     assert.deepEqual(await client.resolveRoute(settings).then(({ provider, model }) => [provider, model]), ['deepseek-account', 'deepseek-flash'])
     const chosen = normalizeSettings({ model: { provider: 'other', model: 'm1' } })
     assert.equal((await client.resolveRoute(chosen)).model, 'm1')
     const gone = normalizeSettings({ model: { provider: 'other', model: 'deleted' } })
-    assert.equal((await client.resolveRoute(gone)).model, 'deepseek-flash')
+    await assert.rejects(client.resolveRoute(gone), { code: 'MODEL_UNAVAILABLE' })
+    let prompted = false
+    const prompt = () => { prompted = true; return { system: '', user: 'private' } }
+    await assert.rejects(collect(client.stream({ settings: gone, prompt, signal: new AbortController().signal })), { code: 'MODEL_UNAVAILABLE' })
+    assert.equal(prompted, false)
     const plain = createModelClient({ getLlm: () => fakeLlm({ routes: { a: ['x'], b: ['y'] } }) })
     assert.equal((await plain.resolveRoute(settings)).model, 'x')
   })
@@ -148,9 +152,9 @@ describe('model client', () => {
     client.invalidate()
     calls.length = 0
     reason = 'NETWORK'
-    await run()
-    await run()
-    assert.deepEqual(calls, ['off', 'default', 'off', 'default'], 'a passing failure is not remembered')
+    await assert.rejects(run(), { code: 'MODEL_FAILED' })
+    await assert.rejects(run(), { code: 'MODEL_FAILED' })
+    assert.deepEqual(calls, ['off', 'off'], 'a network failure never changes the requested effort')
   })
 
   test('routes without an "off" effort use their default', async () => {
@@ -179,4 +183,94 @@ describe('model client', () => {
     }
     await assert.rejects(collect(createModelClient({ getLlm: () => llm }).stream({ settings, prompt: () => ({ system: '', user: '' }), signal: controller.signal })), /user dismissed/)
   })
+
+  test('cancel and retry in one turn detach the old listing before its late result', async () => {
+    let release
+    const first = new Promise((resolve) => { release = resolve })
+    const llm = fakeLlm({ routes: { provider: ['current'] }, chunks: [{ type: 'text-delta', text: 'ok' }] })
+    let count = 0
+    llm.listModels = async () => ++count === 1 ? first : [{ id: 'current' }]
+    const client = createModelClient({ getLlm: () => llm })
+    const run = (signal) => collect(client.stream({ settings, prompt: () => ({ system: '', user: '' }), signal }))
+    const controller = new AbortController()
+    const cancelled = assert.rejects(run(controller.signal), { name: 'AbortError' })
+    controller.abort()
+    const retry = run(new AbortController().signal)
+    assert.equal(count, 2)
+    release([{ id: 'stale' }])
+    await cancelled
+    assert.equal(await retry, 'ok')
+    assert.equal((await client.resolveRoute(settings)).model, 'current')
+  })
+
+  for (const stage of ['prepare', 'first chunk', 'next chunk']) {
+    test(`a stalled ${stage} cannot hold cancellation or timeout open`, async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] })
+      for (const cancel of [true, false]) {
+        const llm = fakeLlm()
+        const controller = new AbortController()
+        const stuck = () => new Promise(() => {})
+        llm.prepareCall = stage === 'prepare' ? stuck : async (config) => ({
+          config,
+          async *stream() {
+            if (stage === 'next chunk') yield { type: 'text-delta', text: 'partial' }
+            await stuck()
+          },
+        })
+        const client = createModelClient({ getLlm: () => llm })
+        const pending = collect(client.stream({ settings, signal: controller.signal, prompt: () => ({ system: '', user: 'x' }) }))
+        const rejected = assert.rejects(pending, cancel ? { name: 'AbortError' } : { code: 'TIMEOUT' })
+        await new Promise((resolve) => setImmediate(resolve))
+        if (cancel) controller.abort()
+        else t.mock.timers.tick(stage === 'next chunk' ? 45_000 : 60_000)
+        await rejected
+      }
+    })
+  }
+
+  test('an answer cut short by the output limit is not a success', async () => {
+    const llm = fakeLlm({ chunks: [
+      { type: 'text-delta', text: 'partial' },
+      { type: 'finish', reason: { kind: 'max-tokens' } },
+    ] })
+    const client = createModelClient({ getLlm: () => llm })
+    const prompt = () => ({ system: '', user: 'x' })
+    await assert.rejects(collect(client.stream({ settings, prompt, signal: new AbortController().signal })), { code: 'TRUNCATED' })
+  })
+})
+
+test('a stalled provider does not block Auto or redirect an explicit selection', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const calls = []
+  const warnings = []
+  const llm = fakeLlm({ routes: { slow: [], broken: [], healthy: ['m'] }, calls, chunks: [{ type: 'text-delta', text: 'ok' }] })
+  llm.listModels = (id) => {
+    if (id === 'slow') return new Promise(() => {})
+    if (id === 'broken') throw new Error('offline')
+    return [{ id: 'm' }]
+  }
+  const client = createModelClient({ getLlm: () => llm, log: (_, message, fields) => warnings.push(fields) })
+  const run = (signal) => collect(client.stream({ settings, signal, prompt: () => ({ system: '', user: 'x' }) }))
+  const controller = new AbortController()
+  const reason = new Error('cancel listing')
+  const cancelled = assert.rejects(run(controller.signal), (error) => error === reason)
+  const answer = run(new AbortController().signal)
+  const listing = client.listRoutes()
+  controller.abort(reason)
+  await cancelled
+  t.mock.timers.tick(15_000)
+  assert.equal(await answer, 'ok')
+  assert.equal(calls[0].provider, 'healthy')
+  assert.deepEqual(warnings, [{ provider: 'slow', reason: 'timeout' }, { provider: 'broken', reason: 'error' }])
+  const chosen = normalizeSettings({ model: { provider: 'slow', model: 'm' } })
+  await assert.rejects(client.resolveRoute(chosen, await listing), { code: 'MODEL_UNAVAILABLE' })
+})
+
+test('a listing with only stalled providers still reports TIMEOUT', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const llm = fakeLlm()
+  llm.listModels = () => new Promise(() => {})
+  const pending = createModelClient({ getLlm: () => llm }).listRoutes()
+  t.mock.timers.tick(15_000)
+  await assert.rejects(pending, { code: 'TIMEOUT' })
 })

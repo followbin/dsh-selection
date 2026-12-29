@@ -68,8 +68,9 @@ window.__ModuleLoader__.load({
       'toolbar.size': '工具栏上的技能数',
       'toolbar.style': '样式',
       'toolbar.style.full': '常规',
+      'toolbar.style.icons': '仅图标',
       'toolbar.style.mini': '迷你',
-      'toolbar.style.hint': '迷你模式只显示一个图标，鼠标停在上面会展开全部技能。在工具栏的菜单里也能切换。',
+      'toolbar.style.hint': '仅图标模式只显示技能图标，悬停可查看名称。迷你模式将全部技能收进一个图标。也可在工具栏的更多菜单里切换。',
       'language.title': '语言',
       'language.hint': '划词和截图共用这些语言设置。',
       'language.native': '我的母语',
@@ -116,6 +117,8 @@ window.__ModuleLoader__.load({
       'failure.NO_LLM': 'DSH 的模型服务还没就绪',
       'failure.NO_MODEL': '还没有可用的模型',
       'failure.MODEL_FAILED': '模型调用失败',
+      'failure.MODEL_UNAVAILABLE': '指定的划词模型不可用，请重新选择或稍后再试',
+      'failure.TRUNCATED': '回答已达到输出上限，内容不完整，请缩短选区',
       'failure.EMPTY': '模型没有返回内容',
       'failure.TIMEOUT': '模型太久没有回应',
       'failure.detail': '{message}：{detail}',
@@ -260,8 +263,9 @@ window.__ModuleLoader__.load({
       'toolbar.size': 'Skills on the toolbar',
       'toolbar.style': 'Style',
       'toolbar.style.full': 'Full',
+      'toolbar.style.icons': 'Icons only',
       'toolbar.style.mini': 'Mini',
-      'toolbar.style.hint': 'The mini toolbar is a single icon; rest the pointer on it to see every skill. You can also switch from the toolbar’s menu.',
+      'toolbar.style.hint': 'Icons only shows just the icons; hover over one to see its name. Mini groups all skills under one icon. You can also switch styles from the toolbar’s More menu.',
       'language.title': 'Language',
       'language.hint': 'Selections and screenshots share these language settings.',
       'language.native': 'My language',
@@ -308,6 +312,8 @@ window.__ModuleLoader__.load({
       'failure.NO_LLM': 'DSH’s model service is not ready yet',
       'failure.NO_MODEL': 'No model is available',
       'failure.MODEL_FAILED': 'The model call failed',
+      'failure.MODEL_UNAVAILABLE': 'The selected model is unavailable. Choose another or try again later.',
+      'failure.TRUNCATED': 'The reply reached the output limit. Try a shorter selection.',
       'failure.EMPTY': 'The model returned nothing',
       'failure.TIMEOUT': 'The model took too long to answer',
       'failure.detail': '{message}: {detail}',
@@ -1139,7 +1145,7 @@ window.__ModuleLoader__.load({
 
     // ---------- Failures and usage ----------
 
-    const FAILURE_CODES = new Set(['NO_LLM', 'NO_MODEL', 'NO_VISION_MODEL', 'NO_ATTACHMENTS', 'MODEL_FAILED', 'EMPTY', 'TIMEOUT'])
+    const FAILURE_CODES = new Set(['NO_LLM', 'NO_MODEL', 'NO_VISION_MODEL', 'NO_ATTACHMENTS', 'MODEL_FAILED', 'MODEL_UNAVAILABLE', 'TRUNCATED', 'EMPTY', 'TIMEOUT'])
 
     /** The Host reports stable codes; people read the matching sentence, with the provider's words after it. */
     function failureText(t, failure) {
@@ -1419,7 +1425,7 @@ window.__ModuleLoader__.load({
             h('div', { className: 'dss-card' },
               h(Row, { label: t('toolbar.style'), hint: t('toolbar.style.hint') },
                 h('div', { className: 'dss-segmented', role: 'group', 'aria-label': t('toolbar.style'), style: { marginTop: 0 } },
-                  ['full', 'mini'].map((style) => h('button', {
+                  ['full', 'icons', 'mini'].map((style) => h('button', {
                     key: style, type: 'button', 'aria-pressed': String(settings.toolbarStyle === style), onClick: () => update({ toolbarStyle: style }),
                   }, t(`toolbar.style.${style}`))))),
               h(Row, { label: t('toolbar.trigger') },
@@ -1485,7 +1491,8 @@ window.__ModuleLoader__.load({
             h('div', { className: 'dss-card' },
               h(Row, {
                 label: t('model.route'),
-                hint: models && models.error ? fill(t('model.error'), { error: failureText(t, models.error) })
+                hint: models?.error?.code === 'MODEL_UNAVAILABLE' ? failureText(t, models.error)
+                  : models && models.error ? fill(t('model.error'), { error: failureText(t, models.error) })
                   : models && models.routes.length === 0 ? t('model.none')
                     : models && models.selected ? fill(t('model.current'), { route: routeLabel(models.selected) }) : null,
               },
@@ -1499,6 +1506,8 @@ window.__ModuleLoader__.load({
                 },
               },
               h('option', { value: '' }, t('model.auto')),
+              selectedRoute && !models?.routes.some(route => route.provider === settings.model.provider && route.model === settings.model.model)
+                ? h('option', { value: selectedRoute, disabled: true }, settings.model.provider + ' / ' + settings.model.model) : null,
               (models ? models.routes : []).map((route) => h('option', { key: `${route.provider}/${route.model}`, value: `${route.provider}\u0000${route.model}` }, routeLabel(route)))),
               h('button', {
                 type: 'button', className: 'dss-button', disabled: modelTest && modelTest.running,

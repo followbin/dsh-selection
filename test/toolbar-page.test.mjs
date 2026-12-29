@@ -224,6 +224,7 @@ describe('loading', () => {
     const controls = {
       '.more-button': 'more',
       '[data-menu-action="toolbar-style"]': 'minimize',
+      '[data-menu-action="toolbar-icons"]': 'grid',
       '[data-menu-action="disable-app"]': 'ban',
       '[data-menu-action="settings"]': 'settings',
       '[data-tool="pin"]': 'pin',
@@ -241,12 +242,12 @@ describe('language', () => {
   const LABELS = {
     en: {
       controls: ['More', 'Selection skills', 'Translate to', 'Keep open', 'Copy result', 'Regenerate', 'Close', 'Send'],
-      menu: ['Use the mini toolbar', 'Disable in this app', 'More settings…'],
+      menu: ['Use the mini toolbar', 'Show icons only', 'Disable in this app', 'More settings…'],
       placeholder: 'Ask something about this text…',
     },
     zh: {
       controls: ['更多', '划词技能', '译为', '固定窗口', '复制结果', '重新生成', '关闭', '发送'],
-      menu: ['切换为迷你模式', '在此应用中禁用', '更多设置…'],
+      menu: ['切换为迷你模式', '切换为仅图标模式', '在此应用中禁用', '更多设置…'],
       placeholder: '就这段内容问点什么…',
     },
   }
@@ -1591,5 +1592,173 @@ describe('mini toolbar', () => {
     page.bar.pointer({ x: 1, y: 0 })
     tick(1000)
     assert.equal(page.body.dataset.menu, 'closed')
+  })
+})
+
+describe('icons toolbar', () => {
+  const ICONS = { ...TOOLBAR, style: 'icons' }
+  const skillIds = (page, selector) => page.$$(selector).map((button) => button.dataset.skill)
+
+  /** An icon button: no visible text, an icon, and the same accessible name and tooltip. */
+  function expectIconButton(page, selector, label) {
+    const button = page.$(selector)
+    assert.equal(button.textContent, '', `${selector} shows no text`)
+    assert.ok(button.querySelector('svg'), `${selector} draws an icon`)
+    assert.equal(button.getAttribute('aria-label'), label, `${selector} has an accessible name`)
+    assert.equal(button.title, label, `${selector} has a tooltip with the same name`)
+    return button
+  }
+
+  test('is a row of icons: every button keeps its tooltip and no visible text', async () => {
+    const page = loadPage()
+    await openToolbar(page, ICONS)
+    assert.equal(page.body.dataset.style, 'icons')
+    assert.equal(page.body.dataset.mode, 'bar')
+    assert.deepEqual(skillIds(page, '.bar-skills > button'), TOOLBAR.bar.map((skill) => skill.id))
+    assert.deepEqual(skillIds(page, '.menu-skills > button'), TOOLBAR.more.map((skill) => skill.id))
+    for (const skill of TOOLBAR.bar) {
+      const button = expectIconButton(page, `.bar-skills [data-skill="${skill.id}"]`, skill.name.en)
+      assert.equal(iconOf(page, button), skill.icon)
+    }
+    for (const skill of TOOLBAR.more) {
+      const button = expectIconButton(page, `.menu-skills [data-skill="${skill.id}"]`, skill.name.en)
+      assert.equal(iconOf(page, button), skill.icon)
+    }
+    const more = expectIconButton(page, '.more-button', 'More')
+    assert.equal(iconOf(page, more), 'more')
+    assert.equal(iconOf(page, expectIconButton(page, '[data-menu-action="toolbar-style"]', 'Use the mini toolbar')), 'minimize')
+    assert.equal(iconOf(page, expectIconButton(page, '[data-menu-action="toolbar-icons"]', 'Use the full toolbar')), 'maximize')
+    assert.equal(iconOf(page, expectIconButton(page, '[data-menu-action="disable-app"]', 'Disable in this app')), 'ban')
+    assert.equal(iconOf(page, expectIconButton(page, '[data-menu-action="settings"]', 'More settings…')), 'settings')
+  })
+
+  test('tooltips and state labels are translated', async () => {
+    const page = loadPage({ language: 'zh-CN' })
+    await openToolbar(page, ICONS)
+    expectIconButton(page, '.more-button', '更多')
+    expectIconButton(page, '[data-skill="copy"]', '复制')
+    expectIconButton(page, '.menu-skills [data-skill="search"]', '搜索')
+    expectIconButton(page, '[data-menu-action="toolbar-style"]', '切换为迷你模式')
+    expectIconButton(page, '[data-menu-action="toolbar-icons"]', '切换为常规模式')
+    expectIconButton(page, '[data-menu-action="disable-app"]', '在此应用中禁用')
+    expectIconButton(page, '[data-menu-action="settings"]', '更多设置…')
+  })
+
+  test('icons run skills and menu actions just as labelled buttons do', async () => {
+    const page = loadPage()
+    await openToolbar(page, ICONS)
+    click(page, '.bar-skills [data-skill="translate"] svg')
+    assert.deepEqual(sent(page), [{ type: 'skill', id: 'translate' }])
+
+    click(page, '.more-button')
+    assert.equal(page.body.dataset.menu, 'open')
+    click(page, '.menu-skills [data-skill="search"] svg')
+    assert.deepEqual(sent(page), [{ type: 'skill', id: 'search' }])
+    assert.equal(page.body.dataset.menu, 'closed')
+
+    click(page, '.more-button')
+    click(page, '[data-menu-action="toolbar-icons"] svg')
+    assert.deepEqual(sent(page), [{ type: 'menu', action: 'toolbar-icons' }])
+
+    click(page, '.more-button')
+    click(page, '[data-menu-action="toolbar-style"] svg')
+    assert.deepEqual(sent(page), [{ type: 'menu', action: 'toolbar-style' }])
+
+    click(page, '.more-button')
+    click(page, '[data-menu-action="disable-app"] svg')
+    assert.deepEqual(sent(page), [{ type: 'menu', action: 'disable-app' }])
+
+    click(page, '.more-button')
+    click(page, '[data-menu-action="settings"] svg')
+    assert.deepEqual(sent(page), [{ type: 'menu', action: 'settings' }])
+  })
+
+  test('switching styles while the menu is open closes it and redraws every button', async () => {
+    const page = loadPage()
+    await openToolbar(page, ICONS)
+    click(page, '.more-button')
+    assert.equal(page.body.dataset.menu, 'open')
+
+    page.bar.configure(TOOLBAR)
+    assert.equal(page.body.dataset.menu, 'closed')
+    assert.equal(page.body.dataset.style, 'full')
+    assert.equal(page.body.dataset.mode, 'bar', 'the toolbar stays up')
+    const copy = page.$('.bar-skills [data-skill="copy"]')
+    assert.equal(copy.textContent, 'Copy')
+    assert.equal(copy.hasAttribute('aria-label'), false, 'labelled buttons need no separate accessible name')
+    assert.equal(copy.hasAttribute('title'), false, 'labelled buttons need no tooltip')
+    assert.equal(page.$('.bar-skills [data-skill="copy"] span').textContent, 'Copy')
+    const fullStyleItem = page.$('[data-menu-action="toolbar-icons"]')
+    assert.equal(fullStyleItem.textContent, 'Show icons only')
+    assert.equal(fullStyleItem.hasAttribute('title'), false)
+    assert.equal(iconOf(page, fullStyleItem), 'grid')
+
+    page.bar.configure(ICONS)
+    assert.equal(page.body.dataset.style, 'icons')
+    expectIconButton(page, '[data-skill="copy"]', 'Copy')
+    expectIconButton(page, '[data-menu-action="toolbar-icons"]', 'Use the full toolbar')
+    assert.equal(page.$$('.bar-skills span, .menu-skills span').length, 0, 'no text is drawn in icons mode')
+  })
+
+  test('each style shortcut offers the full toolbar for its own style, and the other style keeps its icon', async () => {
+    const page = loadPage()
+    await openToolbar(page, ICONS)
+    assert.equal(iconOf(page, expectIconButton(page, '[data-menu-action="toolbar-style"]', 'Use the mini toolbar')), 'minimize')
+    assert.equal(iconOf(page, expectIconButton(page, '[data-menu-action="toolbar-icons"]', 'Use the full toolbar')), 'maximize')
+
+    page.bar.configure({ ...TOOLBAR, style: 'mini' })
+    assert.equal(page.body.dataset.style, 'mini')
+    assert.equal(page.body.dataset.menu, 'closed')
+    assert.equal(iconOf(page, page.$('[data-menu-action="toolbar-style"]')), 'maximize')
+    assert.equal(page.$('[data-menu-action="toolbar-style"]').textContent, 'Use the full toolbar')
+    assert.equal(iconOf(page, page.$('[data-menu-action="toolbar-icons"]')), 'grid')
+    assert.equal(page.$('[data-menu-action="toolbar-icons"]').textContent, 'Show icons only')
+
+    page.bar.configure(ICONS)
+    assert.equal(iconOf(page, expectIconButton(page, '[data-menu-action="toolbar-icons"]', 'Use the full toolbar')), 'maximize')
+  })
+
+  test('read-aloud swaps the icon and its tooltip without bringing text back', async () => {
+    const page = loadPage()
+    await openToolbar(page, ICONS)
+    const button = page.$('.bar-skills [data-skill="speak"]')
+    page.bar.setSpeaking(true)
+    assert.deepEqual([iconOf(page, button), button.textContent, button.title, button.getAttribute('aria-label')], ['stop', '', 'Stop', 'Stop'])
+    click(page, button)
+    assert.deepEqual(sent(page), [{ type: 'skill', id: 'speak' }])
+    page.bar.setSpeaking(false)
+    assert.deepEqual([iconOf(page, button), button.textContent, button.title, button.getAttribute('aria-label')], ['speak', '', 'Read aloud', 'Read aloud'])
+  })
+
+  test('read-aloud in the overflow menu is redrawn the same way', async () => {
+    const page = loadPage()
+    await openToolbar(page, { ...ICONS, bar: [SKILL.translate], more: [SKILL.speak] })
+    const item = page.$('.menu-skills [data-skill="speak"]')
+    page.bar.setSpeaking(true)
+    assert.deepEqual([iconOf(page, item), item.textContent, item.title, item.getAttribute('aria-label')], ['stop', '', 'Stop', 'Stop'])
+    page.bar.setSpeaking(false)
+    assert.deepEqual([iconOf(page, item), item.textContent, item.title, item.getAttribute('aria-label')], ['speak', '', 'Read aloud', 'Read aloud'])
+  })
+
+  test('a copied confirmation is a check mark in place of the icon, and the tooltip stays', async () => {
+    const page = loadPage()
+    await openToolbar(page, ICONS)
+    const button = page.$('.bar-skills [data-skill="copy"]')
+    page.bar.flash('copy')
+    assert.deepEqual([iconOf(page, button), button.textContent, button.classList.contains('done'), button.title], ['check', '', true, 'Copy'])
+    tick(FLASH_MS - 1)
+    assert.equal(iconOf(page, button), 'check')
+    tick(1)
+    assert.deepEqual([iconOf(page, button), button.textContent, button.classList.contains('done'), button.title], ['copy', '', false, 'Copy'])
+  })
+
+  test('a copied overflow skill confirms on the more button and restores its icon', async () => {
+    const page = loadPage()
+    await openToolbar(page, { ...ICONS, bar: [SKILL.translate], more: [SKILL.copy, SKILL.polish] })
+    const more = page.$('.more-button')
+    page.bar.flash('copy')
+    assert.deepEqual([iconOf(page, more), more.textContent, more.classList.contains('done'), more.title], ['check', '', true, 'More'])
+    tick(FLASH_MS)
+    assert.deepEqual([iconOf(page, more), more.textContent, more.classList.contains('done'), more.title], ['more', '', false, 'More'])
   })
 })

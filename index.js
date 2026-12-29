@@ -32,6 +32,7 @@ export function apply(ctx, config = {}) {
   log('info', 'plugin started', { platform: process.platform, desktop })
   ctx.effect(() => () => service.dispose(), 'dsh-selection: service')
   ctx.on('llm/adapters-updated', () => service.invalidateModels())
+  ctx.on('llm/models-updated', () => service.invalidateModels())
   // DSH's own language setting (absent: the browser's language, which client.js reports).
   ctx.on('settings/document-updated', (namespace) => {
     if (namespace !== 'locale') return

@@ -80,6 +80,21 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
 .menu-divider { height: 1px; margin: 6px 8px; background: var(--hairline); }
 .menu-skills:empty + .menu-divider { display: none; }
 
+/* Icon buttons keep the same hit height. Align overflow skills with the four menu actions. */
+[data-style="icons"] .skill, [data-style="icons"] .menu-item {
+  width: 32px; height: 32px; justify-content: center; padding: 0;
+}
+[data-style="icons"] .bar svg, [data-style="icons"] .menu svg { width: 17px; height: 17px; }
+[data-style="icons"] .bar-skills:empty + .divider { display: none; }
+[data-style="icons"][data-mode="bar"][data-menu="open"] .menu,
+[data-style="icons"] .menu-skills { display: grid; grid-template-columns: repeat(4, 32px); gap: 2px; }
+[data-style="icons"] .menu { min-width: 0; padding: 4px; }
+[data-style="icons"] .menu-skills, [data-style="icons"] .menu-divider { grid-column: 1 / -1; }
+[data-style="icons"] .menu-skills:empty { display: none; }
+[data-style="icons"] .menu-divider { margin: 2px 4px; }
+[data-style="icons"] .menu-item.plain { color: var(--muted); }
+[data-style="icons"] [data-menu-action="disable-app"][data-hover] { color: var(--danger); }
+
 /* Result panel */
 .panel { display: none; flex-direction: column; width: 420px; max-height: var(--room, none); border-radius: 14px; overflow: hidden; }
 [data-mode="panel"] .panel { display: flex; }

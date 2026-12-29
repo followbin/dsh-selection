@@ -88,6 +88,7 @@ export function createSelectionService({
   if (!status.supported) log('info', 'selection toolbar not started', { platform, desktop })
 
   // Screenshots: their own worker process, the same settings, usage, events and permission page.
+  let capturing = false
   const capture = createCaptureService({
     getLlm,
     getAttachments,
@@ -99,7 +100,11 @@ export function createSelectionService({
     recordUsage: (key, route, counts) => recordUsage(key, route, counts),
     onStatus: (next) => setStatus({ capture: next }),
     // A region dragged out on the capture overlay must not be read as a text selection.
-    onCapturing: (active) => worker?.send({ type: 'suspend', on: active }),
+    onCapturing: (active) => {
+      if (capturing === active) return
+      capturing = active
+      worker?.send({ type: 'suspend', on: active })
+    },
     startWorker: launchWorker,
     openExternal,
     uiLocale,
@@ -172,6 +177,7 @@ export function createSelectionService({
     switch (message?.type) {
       case 'hello':
         worker?.send({ type: 'config', config: workerConfig(settings.get()) })
+        if (capturing) worker?.send({ type: 'suspend', on: true })
         break
       case 'ready':
         setStatus({ hook: Boolean(message.hookStarted) })
@@ -192,7 +198,7 @@ export function createSelectionService({
         runs.get(message.requestId)?.abort()
         break
       case 'toolbar-style':
-        if (message.style === 'full' || message.style === 'mini') {
+        if (['full', 'icons', 'mini'].includes(message.style)) {
           try {
             settings.update((current) => ({ ...current, toolbarStyle: message.style }))
           } catch (error) {
@@ -256,13 +262,14 @@ export function createSelectionService({
       worker?.send({ type: 'result', requestId, done: true })
       log('info', 'skill finished', { skill: skillId, ...routeFields(route), ms: Date.now() - started, inputChars: String(text ?? '').length, outputChars })
     } catch (error) {
-      if (controller.signal.aborted && !(error instanceof ModelError)) {
+      if (controller.signal.aborted) {
         log('info', 'skill cancelled', { skill: skillId, ms: Date.now() - started })
         return
       }
       const failure = toFailure(error)
       worker?.send({ type: 'result', requestId, error: failure, done: true })
-      log('warn', 'skill failed', { skill: skillId, ...routeFields(route), ...failure, ms: Date.now() - started })
+      // Provider details may echo the input. Keep them out of host.log.
+      log('warn', 'skill failed', { skill: skillId, ...routeFields(route), code: failure.code, ms: Date.now() - started })
     } finally {
       if (runs.get(requestId) === controller) runs.delete(requestId)
     }
@@ -334,12 +341,15 @@ export function createSelectionService({
       capture.invalidateModels()
     },
     async listModels() {
+      let routes = []
       try {
-        const routes = await model.listRoutes({ fresh: true })
-        const selected = routes.length ? await model.resolveRoute(settings.get()) : null
+        routes = await model.listRoutes({ fresh: true })
+        const current = settings.get()
+        const selected = routes.length || current.model.provider || current.model.model
+          ? await model.resolveRoute(current, routes) : null
         return { routes, selected }
       } catch (error) {
-        return { routes: [], selected: null, error: toFailure(error) }
+        return { routes, selected: null, error: toFailure(error) }
       }
     },
     /** Sends one short translation through the selected route; the settings page shows the outcome. */

@@ -8,10 +8,11 @@ import {
 } from '../src/host/settings.mjs'
 
 describe('normalizeSettings', () => {
-  test('the toolbar style is full unless it is mini', () => {
+  test('the toolbar style is full unless it is icons or mini', () => {
     assert.equal(defaultSettings().toolbarStyle, 'full')
+    assert.equal(normalizeSettings({ toolbarStyle: 'icons' }).toolbarStyle, 'icons')
     assert.equal(normalizeSettings({ toolbarStyle: 'mini' }).toolbarStyle, 'mini')
-    for (const toolbarStyle of ['MINI', 'compact', 1, null, undefined]) assert.equal(normalizeSettings({ toolbarStyle }).toolbarStyle, 'full')
+    for (const toolbarStyle of ['ICONS', 'MINI', 'compact', 1, null, undefined]) assert.equal(normalizeSettings({ toolbarStyle }).toolbarStyle, 'full')
   })
 
   test('defaults survive a round trip unchanged', () => {

@@ -110,6 +110,10 @@ describe('worker controller: showing the toolbar', () => {
     const nowhere = setup()
     nowhere.select({ posLevel: 1, mousePosEnd: { x: INVALID, y: INVALID } })
     assert.equal(nowhere.overlay.mode, 'hidden')
+    const incomplete = setup()
+    incomplete.select({ endBottom: { y: 420 } })
+    assert.equal(incomplete.overlay.named('showBar')[0][1].x, 500)
+    assert.equal(incomplete.overlay.named('showBar')[0][1].precise, false)
   })
 
   test('blank text, disabled apps, a disabled toolbar and the modifier trigger keep it hidden', () => {
@@ -191,14 +195,18 @@ describe('worker controller: dismissing', () => {
     assert.ok(spoken.includes('stop'))
   })
 
-  test('a pinned panel survives clicks elsewhere; a new selection still replaces it', () => {
-    const { controller, overlay, select } = setup()
+  test('a pinned answer survives outside selections until it is unpinned', () => {
+    const { controller, overlay, select, sent } = setup()
     select()
     controller.onPage({ type: 'skill', id: 'explain' })
     controller.onPage({ type: 'pin', pinned: true })
     controller.onMouseDown({ x: 600, y: 600 })
     assert.equal(overlay.mode, 'panel')
     select({ text: 'Another' })
+    assert.equal(overlay.mode, 'panel')
+    assert.ok(!sent.some((message) => message.type === 'cancel'))
+    controller.onPage({ type: 'pin', pinned: false })
+    select({ text: 'Replace now' })
     assert.equal(overlay.mode, 'bar')
     controller.onMouseDown({ x: 600, y: 600 })
     assert.equal(overlay.mode, 'hidden', 'the new toolbar is not pinned')
@@ -241,14 +249,14 @@ describe('worker controller: dismissing', () => {
     assert.ok(!logs.some((entry) => entry.message === 'overlay replaced by a new selection'))
   })
 
-  test('a pinned panel is replaced by a new selection, even one that ends over it', () => {
+  test('a pinned panel survives an outside selection that ends over it', () => {
     const { controller, overlay, select } = setup()
     select()
     controller.onPage({ type: 'skill', id: 'explain' })
     controller.onPage({ type: 'pin', pinned: true })
     controller.onMouseDown({ x: 600, y: 600 })
     select({ text: 'Dragged across the app, released over the panel', mousePosEnd: { x: 20, y: 20 } })
-    assert.equal(overlay.mode, 'bar')
+    assert.equal(overlay.mode, 'panel')
   })
 
   test('a shortcut such as ⌘C is not typing, whenever it comes', () => {
@@ -457,6 +465,7 @@ describe('worker controller: whole text and follow-ups', () => {
     controller.onResult({ requestId: runs()[1].requestId, done: true })
     controller.onPage({ type: 'ask', question: 'More polite?' })
     controller.onResult({ requestId: runs()[2].requestId, chunk: 'こんにちは。' })
+    controller.onResult({ requestId: runs()[2].requestId, done: true })
     controller.onPage({ type: 'ask', question: 'Explain the difference' })
     const [, , first, second] = runs()
     assert.equal(first.skillId, 'ask')
@@ -465,6 +474,22 @@ describe('worker controller: whole text and follow-ups', () => {
       { skillId: 'translate', language: 'ja', answer: 'こんにちは' },
       { question: 'More polite?', answer: 'こんにちは。' },
     ])
+  })
+
+  test('a follow-up omits interrupted and failed answers, including late chunks', () => {
+    const { controller, select, runs, overlay } = setup()
+    select()
+    controller.onPage({ type: 'skill', id: 'explain' })
+    controller.onResult({ requestId: runs()[0].requestId, chunk: 'complete', done: true })
+    controller.onPage({ type: 'ask', question: 'one' })
+    controller.onResult({ requestId: runs()[1].requestId, chunk: 'partial' })
+    controller.onPage({ type: 'ask', question: 'two' })
+    const requestId = runs()[2].requestId
+    controller.onResult({ requestId, chunk: 'truncated', error: { code: 'TRUNCATED' }, done: true })
+    controller.onResult({ requestId, chunk: 'late' })
+    assert.equal(overlay.named('append').length, 3)
+    controller.onPage({ type: 'ask', question: 'three' })
+    assert.deepEqual(runs().at(-1).history.map((turn) => turn.answer), ['complete'])
   })
 
   test('the header retry and the language menu run the panel skill again, after follow-ups too', () => {
@@ -536,6 +561,39 @@ describe('worker controller: toolbar style', () => {
     const { overlay } = setup({ ...CONFIG, toolbarStyle: 'mini' })
     const [, toolbar] = overlay.named('configure').at(-1)
     assert.equal(toolbar.style, 'mini')
+    assert.deepEqual([...toolbar.bar, ...toolbar.more], CONFIG.skills)
+  })
+
+  test('the toolbar menu switches to icons only and back, and the Host saves the choice', () => {
+    const { controller, overlay, sent, select } = setup()
+    select()
+    controller.onPage({ type: 'menu', action: 'toolbar-icons' })
+    assert.equal(overlay.named('configure').at(-1)[1].style, 'icons')
+    assert.deepEqual(sent.at(-1), { type: 'toolbar-style', style: 'icons' })
+    assert.equal(overlay.mode, 'bar', 'the toolbar stays up')
+    controller.onPage({ type: 'menu', action: 'toolbar-icons' })
+    assert.equal(overlay.named('configure').at(-1)[1].style, 'full')
+    assert.deepEqual(sent.at(-1), { type: 'toolbar-style', style: 'full' })
+  })
+
+  test('switching between two styles other than full goes straight to the chosen style', () => {
+    const { controller, overlay, sent, select } = setup()
+    select()
+    controller.onPage({ type: 'menu', action: 'toolbar-icons' })
+    controller.onPage({ type: 'menu', action: 'toolbar-style' })
+    assert.equal(overlay.named('configure').at(-1)[1].style, 'mini')
+    assert.deepEqual(sent.at(-1), { type: 'toolbar-style', style: 'mini' })
+    controller.onPage({ type: 'menu', action: 'toolbar-icons' })
+    assert.equal(overlay.named('configure').at(-1)[1].style, 'icons')
+    assert.deepEqual(sent.at(-1), { type: 'toolbar-style', style: 'icons' })
+  })
+
+  test('an icons-only toolbar from the settings gets every skill, split as the full toolbar would split them', () => {
+    const { overlay } = setup({ ...CONFIG, toolbarStyle: 'icons' })
+    const [, toolbar] = overlay.named('configure').at(-1)
+    assert.equal(toolbar.style, 'icons')
+    assert.deepEqual(toolbar.bar, CONFIG.skills.slice(0, CONFIG.toolbarSize))
+    assert.deepEqual(toolbar.more, CONFIG.skills.slice(CONFIG.toolbarSize))
     assert.deepEqual([...toolbar.bar, ...toolbar.more], CONFIG.skills)
   })
 })

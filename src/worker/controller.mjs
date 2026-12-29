@@ -36,7 +36,7 @@ export function createController({
   /** The skill the panel was opened with; the header's retry and language menu run it again. */
   /** @type {{ skillId: string, kind: string, language?: string } | null} */
   let panel = null
-  /** @type {{ requestId: string, skillId: string, kind: string, language?: string, question?: string, answer: string, history: object[] } | null} */
+  /** @type {{ requestId: string, skillId: string, kind: string, language?: string, question?: string, answer: string, history: object[], status?: 'pending' | 'failed' | 'done' } | null} */
   let active = null
   let pinned = false
   let shownAt = 0
@@ -47,20 +47,23 @@ export function createController({
   let nextSelection = 0
   let nextRequest = 0
 
-  const valid = (point) => Boolean(point) && point.x !== positions.invalid && point.y !== positions.invalid
+  const valid = (point) => Number.isFinite(point?.x) && Number.isFinite(point?.y)
+    && point.x !== positions.invalid && point.y !== positions.invalid
 
   function configure(next) {
     config = next
     overlay.configure({
       bar: next.skills.slice(0, next.toolbarSize),
       more: next.skills.slice(next.toolbarSize),
-      style: next.toolbarStyle === 'mini' ? 'mini' : 'full',
+      style: next.toolbarStyle ?? 'full',
       locale: next.locale,
     })
     if (!next.enabled) dismiss({ force: true, reason: 'disabled' })
   }
 
   function onSelection(data) {
+    // A click outside a pinned panel can be the start of another selection.
+    if (pinned && overlay.mode === 'panel') return
     if (!config?.enabled || (config.trigger === 'modifier' && !held.has('Alt'))) return
     const text = (data.text ?? '').trim()
     if (!text || config.disabledApps.includes(data.programName)) return
@@ -131,7 +134,8 @@ export function createController({
       case 'skill':
         return runSkill(message.id)
       case 'menu':
-        if (message.action === 'toolbar-style') return switchStyle()
+        if (message.action === 'toolbar-style') return switchStyle('mini')
+        if (message.action === 'toolbar-icons') return switchStyle('icons')
         if (message.action !== 'disable-app' && message.action !== 'settings') return
         if (message.action === 'disable-app' && selection) send({ type: 'disable-app', app: selection.app })
         if (message.action === 'settings') send({ type: 'open-settings' })
@@ -178,10 +182,10 @@ export function createController({
     }
   }
 
-  /** Swaps the full toolbar and the mini icon where they are, and has the Host save the choice. */
-  function switchStyle() {
+  /** Each shortcut switches back to the full toolbar when its style is already active. */
+  function switchStyle(target) {
     if (!config) return
-    const style = config.toolbarStyle === 'mini' ? 'full' : 'mini'
+    const style = config.toolbarStyle === target ? 'full' : target
     configure({ ...config, toolbarStyle: style })
     send({ type: 'toolbar-style', style })
   }
@@ -223,7 +227,7 @@ export function createController({
     if (!selection) return
     cancelActive()
     const requestId = `${idPrefix}-${selection.id}-${++nextRequest}`
-    active = { requestId, skillId, kind, language, question, answer: '', history }
+    active = { requestId, skillId, kind, language, question, answer: '', history, status: 'pending' }
     overlay.begin(requestId, { question })
     send({ type: 'run', requestId, skillId, text: selection.text, language, question, history })
   }
@@ -235,7 +239,7 @@ export function createController({
   function conversation() {
     if (!active) return []
     const history = [...active.history]
-    if (active.answer) {
+    if (active.status === 'done' && active.answer) {
       history.push(active.question
         ? { question: active.question, answer: active.answer }
         : { skillId: active.skillId, language: active.language, answer: active.answer })
@@ -244,17 +248,22 @@ export function createController({
   }
 
   function onResult({ requestId, chunk, done, error }) {
-    if (!active || active.requestId !== requestId) return
+    if (active?.status !== 'pending' || active.requestId !== requestId) return
     if (chunk) {
       active.answer += chunk
       overlay.append(requestId, chunk)
     }
-    if (error) overlay.fail(requestId, error)
-    else if (done) overlay.done(requestId)
+    if (error) {
+      active.status = 'failed'
+      overlay.fail(requestId, error)
+    } else if (done) {
+      active.status = 'done'
+      overlay.done(requestId)
+    }
   }
 
   function cancelActive() {
-    if (active?.requestId) send({ type: 'cancel', requestId: active.requestId })
+    if (active?.status === 'pending') send({ type: 'cancel', requestId: active.requestId })
     active = null
   }
 

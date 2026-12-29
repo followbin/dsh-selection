@@ -28,7 +28,7 @@ async function until(check, ms = 2000) {
 function fakeWorkers() {
   const workers = { selection: null, capture: null }
   workers.start = (options) => {
-    const which = options.workerPath.includes('/capture/') ? 'capture' : 'selection'
+    const which = options.workerPath.endsWith(join('capture', 'worker', 'main.mjs')) ? 'capture' : 'selection'
     const entry = { options, sent: [], stopped: false, restarts: 0 }
     workers[which] = entry
     options.onState({ state: 'running', pid: which === 'capture' ? 2 : 1 })
@@ -212,6 +212,23 @@ describe('screenshot process under the selection service', () => {
     workers.capture.options.onMessage({ type: 'capturing', active: false })
     assert.deepEqual(workers.selection.sent.at(-1), { type: 'suspend', on: false })
     await service.dispose()
+  })
+
+  test('a toolbar restart keeps capture suspended and a capture crash releases it', async (t) => {
+    const { service, workers } = createService('restart-during-capture')
+    t.after(() => service.dispose())
+    const { selection, capture } = workers
+    capture.options.onMessage({ type: 'capturing', active: true })
+    selection.sent.length = 0
+    selection.options.onMessage({ type: 'hello' })
+    assert.deepEqual(selection.sent.at(-1), { type: 'suspend', on: true })
+
+    // A crashed worker cannot send the matching capturing:false.
+    capture.options.onState({ state: 'restarting', pid: null })
+    assert.deepEqual(selection.sent.at(-1), { type: 'suspend', on: false })
+    selection.sent.length = 0
+    selection.options.onMessage({ type: 'hello' })
+    assert.deepEqual(selection.sent.map(({ type }) => type), ['config'])
   })
 
   test('granting Accessibility restarts the screenshot process once, so its shortcut listener starts', async () => {

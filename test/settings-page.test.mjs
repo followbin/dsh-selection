@@ -171,7 +171,7 @@ function fakeWorker() {
   worker.start = (options) => {
     // The screenshot worker is started through the same launcher; it is kept apart so these
     // tests drive the selection toolbar's process only.
-    if (options.workerPath.includes('/capture/')) {
+    if (options.workerPath.endsWith(join('capture', 'worker', 'main.mjs'))) {
       worker.capture = { options, sent: [] }
       options.onState({ state: 'running', pid: 2 })
       return { send: (message) => worker.capture.sent.push(message), restart() {}, stop: async () => options.onState({ state: 'stopped', pid: null }) }
@@ -973,7 +973,13 @@ describe('saving settings', () => {
       name: 'the style buttons save only toolbarStyle, at once',
       change: (page) => page.click(page.button(page.t('toolbar.style.mini'), page.row(page.t('toolbar.style')))),
       patch: { toolbarStyle: 'mini' },
-      shown: (page) => ['full', 'mini'].find((style) => page.button(page.t(`toolbar.style.${style}`), page.row(page.t('toolbar.style'))).getAttribute('aria-pressed') === 'true'),
+      shown: (page) => ['full', 'icons', 'mini'].find((style) => page.button(page.t(`toolbar.style.${style}`), page.row(page.t('toolbar.style'))).getAttribute('aria-pressed') === 'true'),
+    },
+    {
+      name: 'the icons-only style saves only toolbarStyle, at once',
+      change: (page) => page.click(page.button(page.t('toolbar.style.icons'), page.row(page.t('toolbar.style')))),
+      patch: { toolbarStyle: 'icons' },
+      shown: (page) => ['full', 'icons', 'mini'].find((style) => page.button(page.t(`toolbar.style.${style}`), page.row(page.t('toolbar.style'))).getAttribute('aria-pressed') === 'true'),
     },
     {
       name: 'the trigger select saves only trigger',
@@ -1059,6 +1065,17 @@ describe('saving settings', () => {
     await page.expectSave({ toolbarStyle: 'full' })
     assert.ok(page.row(page.t('toolbar.size')), 'the size is back with the full toolbar')
     assert.ok(page.skillLayout().includes('|'))
+  })
+
+  test('with the icons-only toolbar the size and the skills split stay as they are', async () => {
+    const page = await openPage({ settings: { toolbarStyle: 'icons' } })
+    assert.equal(page.hostSettings().toolbarStyle, 'icons')
+    assert.ok(page.row(page.t('toolbar.size')), 'the size still decides how many icons fit on the toolbar')
+    assert.ok(page.skillLayout().includes('|'), 'skills still split between the toolbar and its menu')
+    assert.equal(page.button(page.t('toolbar.style.icons'), page.row(page.t('toolbar.style'))).getAttribute('aria-pressed'), 'true')
+    await page.click(page.button(page.t('toolbar.style.mini'), page.row(page.t('toolbar.style'))))
+    await page.expectSave({ toolbarStyle: 'mini' })
+    assert.equal(page.row(page.t('toolbar.size')), undefined)
   })
 
   test('number fields round and clamp to the limits the Host reports', async () => {
@@ -1361,6 +1378,17 @@ describe('models', () => {
     ])
     assert.equal(select.value, '')
     assert.equal(page.modelHint(), fill(page.t('model.current'), { route: 'DeepSeek 账号 · DeepSeek Flash' }))
+  })
+
+  test('a missing model stays selected with a warning and can be changed back to Auto', async () => {
+    const page = await openPage({ settings: { model: { provider: 'other', model: 'missing' } } })
+    const select = page.control(page.t('model.route'))
+    assert.equal(select.value, 'other\u0000missing')
+    assert.equal(select.selectedOptions[0].disabled, true)
+    assert.equal(page.modelHint(), page.t('failure.MODEL_UNAVAILABLE'))
+    assert.ok(optionsOf(select).some(([value]) => value === 'openai\u0000gpt-x'))
+    await page.choose(select, '')
+    await page.expectSave({ model: { provider: '', model: '' } })
   })
 
   test('choosing a route saves it and then reloads the current-route hint', async () => {
