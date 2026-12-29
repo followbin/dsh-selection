@@ -2,13 +2,14 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from './files.mjs'
+import { MiniIconError, readMiniIcon, removeMiniIcon, removeOtherMiniIcons, saveMiniIcon } from './mini-icon.mjs'
 import { fileURLToPath } from 'node:url'
 import { CUSTOM_SKILL_ICONS, ICONS } from '../shared/icons.mjs'
 import { openWithSystem } from '../shared/open-with-system.mjs'
 import { dataDirectory } from '../shared/paths.mjs'
 import { ModelError, createModelClient } from './llm.mjs'
 import {
-  BUILTIN_SKILLS, CAPTURE_ACTIONS, LANGUAGES, LIMITS, SEARCH_ENGINES,
+  BUILTIN_SKILLS, CAPTURE_ACTIONS, DEFAULT_MINI_ICON_STYLE, LANGUAGES, LIMITS, SEARCH_ENGINES,
   createSettingsStore, defaultSettings, enabledSkills, findSkill, searchTemplate,
 } from './settings.mjs'
 import { buildRequest } from './skills.mjs'
@@ -115,7 +116,17 @@ export function createSelectionService({
   capture.setOpenSettings(() => openSettingsPage())
 
   let modelChoice = JSON.stringify(settings.get().model)
+  let miniIconFile = settings.get().miniIcon
   const unsubscribe = settings.onChange((next) => {
+    const iconChanged = next.miniIcon !== miniIconFile
+    if (iconChanged) {
+      miniIconFile = next.miniIcon
+      try {
+        removeOtherMiniIcons(dataDir, next.miniIcon)
+      } catch (error) {
+        log('warn', 'removing old toolbar icons failed', { error: String(error?.message ?? error) })
+      }
+    }
     worker?.send({ type: 'config', config: workerConfig(next) })
     // With no language reported, the native language decides, so it can move with the settings.
     if (uiLocale() !== status.uiLocale) setStatus({ uiLocale: uiLocale() })
@@ -124,6 +135,7 @@ export function createSelectionService({
       model.invalidate()
     }
     emit('settings', next)
+    if (iconChanged) emit('icon', iconDataUrl(next.miniIcon))
   })
 
   function abortRuns() {
@@ -152,6 +164,8 @@ export function createSelectionService({
       trigger: current.trigger,
       toolbarSize: current.toolbarSize,
       toolbarStyle: current.toolbarStyle,
+      miniIcon: iconDataUrl(current.miniIcon),
+      miniIconStyle: current.miniIconStyle,
       skills: enabledSkills(current),
       disabledApps: current.disabledApps,
       clipboardFallback: current.clipboardFallback,
@@ -160,6 +174,16 @@ export function createSelectionService({
       translateTarget: current.translateTarget,
       languages: LANGUAGES.map(({ code, name }) => ({ code, name })),
       locale: uiLocale(),
+    }
+  }
+
+  /** The custom mini icon as the page draws it, or null for the built-in mark. */
+  function iconDataUrl(file) {
+    try {
+      return readMiniIcon(dataDir, file)?.dataUrl ?? null
+    } catch (error) {
+      log('warn', 'the custom toolbar icon could not be read', { error: String(error?.message ?? error) })
+      return null
     }
   }
 
@@ -307,6 +331,7 @@ export function createSelectionService({
         defaults: defaultSettings(),
         status,
         recentApps: [...recentApps],
+        miniIcon: iconDataUrl(settings.get().miniIcon),
         catalog: {
           builtins: BUILTIN_SKILLS,
           languages: LANGUAGES,
@@ -326,6 +351,42 @@ export function createSelectionService({
     saveSettings(patch) {
       if (typeof patch !== 'object' || patch === null || Array.isArray(patch)) throw new BadRequest('settings must be an object')
       return settings.update((current) => ({ ...current, ...patch }))
+    },
+    /** Copies a chosen image into the plugin's data directory and uses it as the mini toolbar icon. */
+    setToolbarIcon(input) {
+      if (typeof input !== 'object' || input === null || Array.isArray(input) || !Object.hasOwn(input, 'image')) {
+        throw new BadRequest('image is required')
+      }
+      const current = settings.get()
+      if (input.image === null) {
+        return {
+          settings: settings.update((value) => ({ ...value, miniIcon: '', miniIconStyle: { ...DEFAULT_MINI_ICON_STYLE } })),
+          miniIcon: null,
+        }
+      }
+      let saved
+      try {
+        saved = saveMiniIcon(dataDir, input.image)
+      } catch (error) {
+        if (error instanceof MiniIconError) throw new BadRequest(error.message)
+        throw error
+      }
+      try {
+        const updated = settings.update((value) => ({ ...value, miniIcon: saved.file }))
+        const miniIcon = iconDataUrl(updated.miniIcon)
+        // Saving the same format overwrites its file, so settings do not change and their listener stays quiet.
+        if (saved.file === current.miniIcon) {
+          worker?.send({ type: 'config', config: workerConfig(updated) })
+          emit('icon', miniIcon)
+        }
+        return { settings: updated, miniIcon }
+      } catch (error) {
+        // A listener can fail after the store already saved the new name; keep the file that name uses.
+        if (saved.file !== current.miniIcon && settings.get().miniIcon !== saved.file) {
+          try { removeMiniIcon(dataDir, saved.file) } catch { /* the orphaned file is harmless */ }
+        }
+        throw error
+      }
     },
     resetSettings: () => settings.reset(),
     getUsage: () => usage.summary(),

@@ -56,6 +56,8 @@ export function createController({
       bar: next.skills.slice(0, next.toolbarSize),
       more: next.skills.slice(next.toolbarSize),
       style: next.toolbarStyle ?? 'full',
+      miniIcon: next.miniIcon ?? null,
+      miniIconStyle: next.miniIconStyle ?? null,
       locale: next.locale,
     })
     if (!next.enabled) dismiss({ force: true, reason: 'disabled' })

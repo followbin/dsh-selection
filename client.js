@@ -16,6 +16,14 @@ window.__ModuleLoader__.load({
     const SAVED_NOTICE_MS = 2000
     /** While screen recording is not allowed, how often the page reads the access again. */
     const CAPTURE_PERMISSION_POLL_MS = 2000
+    // The default mini-toolbar mark, matching brandIcon('brand', '5 5 26 26') in src/shared/icons.mjs.
+    const MINI_BRAND_FRAME = 'M7.5 12.5V10C7.5 8.62 8.62 7.5 10 7.5H12.5M23.5 7.5H26C27.38 7.5 28.5 8.62 28.5 10V12.5M28.5 23.5V26C28.5 27.38 27.38 28.5 26 28.5H23.5M12.5 28.5H10C8.62 28.5 7.5 27.38 7.5 26V23.5'
+    const MINI_BRAND_SPARK = 'M18 10.8C18.655 14.77 21.23 17.345 25.2 18C21.23 18.655 18.655 21.23 18 25.2C17.345 21.23 14.77 18.655 10.8 18C14.77 17.345 17.345 14.77 18 10.8Z'
+    const MINI_ICON_STYLE_DEFAULT = Object.freeze({ size: 30, scale: 100, radius: 10 })
+    const MINI_ICON_RANGES = Object.freeze({
+      size: { min: 24, max: 48 }, scale: { min: 50, max: 300 }, radius: { min: 0, max: 27 },
+    })
+    const miniIconRadiusMax = (size) => Math.floor((size + 6) / 2)
 
     const zh = {
       'title': '划词+截图',
@@ -71,6 +79,17 @@ window.__ModuleLoader__.load({
       'toolbar.style.icons': '仅图标',
       'toolbar.style.mini': '迷你',
       'toolbar.style.hint': '仅图标模式只显示技能图标，悬停可查看名称。迷你模式将全部技能收进一个图标。也可在工具栏的更多菜单里切换。',
+      'toolbar.icon': '迷你图标',
+      'toolbar.icon.hint': '选择一张本地图片，它会复制到插件数据目录，并用作迷你工具栏图标。支持 PNG、JPEG、WebP、GIF，最大 2 MB。',
+      'toolbar.icon.choose': '选择图片',
+      'toolbar.icon.reset': '重置',
+      'toolbar.icon.adjust': '图标调整',
+      'toolbar.icon.adjustHint': '调整会同步到设置页预览和迷你工具栏。',
+      'toolbar.icon.size': '按钮大小',
+      'toolbar.icon.scale': '图片缩放',
+      'toolbar.icon.radius': '圆角',
+      'toolbar.icon.badType': '请选择 PNG、JPEG、WebP 或 GIF 图片。',
+      'toolbar.icon.tooLarge': '图片不能超过 {size} MB。',
       'language.title': '语言',
       'language.hint': '划词和截图共用这些语言设置。',
       'language.native': '我的母语',
@@ -266,6 +285,17 @@ window.__ModuleLoader__.load({
       'toolbar.style.icons': 'Icons only',
       'toolbar.style.mini': 'Mini',
       'toolbar.style.hint': 'Icons only shows just the icons; hover over one to see its name. Mini groups all skills under one icon. You can also switch styles from the toolbar’s More menu.',
+      'toolbar.icon': 'Mini icon',
+      'toolbar.icon.hint': 'Choose a local image. It is copied into the plugin data directory and used as the mini toolbar icon. PNG, JPEG, WebP or GIF, up to 2 MB.',
+      'toolbar.icon.choose': 'Choose image',
+      'toolbar.icon.reset': 'Reset',
+      'toolbar.icon.adjust': 'Icon adjustments',
+      'toolbar.icon.adjustHint': 'Adjustments apply to both the preview and the mini toolbar.',
+      'toolbar.icon.size': 'Button size',
+      'toolbar.icon.scale': 'Image zoom',
+      'toolbar.icon.radius': 'Corner radius',
+      'toolbar.icon.badType': 'Choose a PNG, JPEG, WebP or GIF image.',
+      'toolbar.icon.tooLarge': 'The image must be {size} MB or smaller.',
       'language.title': 'Language',
       'language.hint': 'Selections and screenshots share these language settings.',
       'language.native': 'My language',
@@ -433,7 +463,7 @@ window.__ModuleLoader__.load({
       .dss-banner p { margin: 2px 0 0; font-size: 12.5px; line-height: 19px; color: var(--dsw-alias-label-secondary); }
       .dss-error { margin-top: 8px; font-size: 12px; color: var(--dsw-alias-state-error-primary, #d4302b); }
       .dss-invalid { color: var(--dsw-alias-state-error-primary, #d4302b); }
-      .dss-tabs { position: sticky; top: var(--dsh-frame-top-clearance, 0px); z-index: 1; display: flex; gap: 4px; margin: 20px 0 0; padding: 8px 0; overflow-x: auto; background: var(--dsw-alias-bg-base); border-bottom: 1px solid var(--dsw-alias-border-l1); }
+      .dss-tabs { position: sticky; top: 0; z-index: 1; display: flex; gap: 4px; margin: 20px 0 0; padding: 8px 0; overflow-x: auto; background: var(--dsw-alias-bg-base); border-bottom: 1px solid var(--dsw-alias-border-l1); }
       .dss-tab { flex: none; height: 32px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 13px; cursor: pointer; }
       .dss-tab:hover { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); }
       .dss-tab[aria-selected="true"] { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); font-weight: 600; }
@@ -514,6 +544,19 @@ window.__ModuleLoader__.load({
       .dss-drop { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px dashed var(--dsw-alias-border-l2); border-radius: 10px; font-size: 12.5px; color: var(--dsw-alias-label-secondary); }
       .dss-drop img { width: 72px; height: 48px; object-fit: cover; border-radius: 6px; box-shadow: 0 0 0 1px var(--dsw-alias-border-l1); }
       .dss-drop .dss-spacer { flex: 1; }
+      .dss-mini-control { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+      .dss-mini-preview { display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; padding: 3px; overflow: hidden; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-brand-primary); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); }
+      .dss-mini-preview-button { display: inline-flex; align-items: center; justify-content: center; flex: none; }
+      .dss-mini-preview img { display: block; flex: none; width: 20px; height: 20px; object-fit: contain; transform-origin: center; }
+      .dss-mini-editor { padding: 12px 16px 14px; border-top: 1px solid var(--dsw-alias-border-l1); }
+      .dss-mini-editor + .dss-row { border-top: 1px solid var(--dsw-alias-border-l1); }
+      .dss-mini-editor-title { font-size: 12.5px; font-weight: 500; line-height: 18px; }
+      .dss-mini-editor-hint { margin-top: 2px; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
+      .dss-mini-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 20px; margin-top: 12px; }
+      .dss-mini-field { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+      .dss-mini-field-head { display: flex; justify-content: space-between; gap: 8px; }
+      .dss-mini-range { width: 100%; margin: 0; accent-color: var(--dsw-alias-brand-primary); }
+      .dss-mini-range:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
     `
 
     // ---------- Host connection ----------
@@ -598,6 +641,18 @@ window.__ModuleLoader__.load({
 
     function Svg({ markup, size }) {
       return h('svg', { className: 'dss-svg', viewBox: '0 0 24 24', 'aria-hidden': true, style: size ? { width: size, height: size } : undefined, dangerouslySetInnerHTML: { __html: markup || '' } })
+    }
+
+    /** The same mark the mini toolbar draws when no custom image is set. */
+    function MiniBrand({ size = 20 }) {
+      return h('svg', { viewBox: '5 5 26 26', width: size, height: size, fill: 'none', 'aria-hidden': true, style: { display: 'block' } },
+        h('path', { d: MINI_BRAND_FRAME, stroke: 'url(#dss-mini-preview-frame)', strokeWidth: 2.4, strokeLinecap: 'round' }),
+        h('path', { d: MINI_BRAND_SPARK, fill: 'url(#dss-mini-preview-spark)' }),
+        h('defs', null,
+          h('linearGradient', { id: 'dss-mini-preview-frame', x1: 7.5, y1: 7.5, x2: 28.5, y2: 28.5, gradientUnits: 'userSpaceOnUse' },
+            h('stop', { stopColor: '#6AECB6' }), h('stop', { offset: '1', stopColor: '#37A6B1' })),
+          h('linearGradient', { id: 'dss-mini-preview-spark', x1: 10.8, y1: 10.8, x2: 25.2, y2: 25.2, gradientUnits: 'userSpaceOnUse' },
+            h('stop', { stopColor: '#7CB7FF' }), h('stop', { offset: '1', stopColor: '#145AF3' }))))
     }
 
     function Switch({ checked, onChange, label }) {
@@ -960,11 +1015,102 @@ window.__ModuleLoader__.load({
     /** An image file or a pasted image as a data URL. */
     function readImage(file) {
       return new Promise((resolve, reject) => {
-        const reader = new FileReader()
+        const reader = new window.FileReader()
         reader.onload = () => resolve(String(reader.result))
         reader.onerror = () => reject(reader.error)
         reader.readAsDataURL(file)
       })
+    }
+
+    /** The mini toolbar's icon: a preview, the copied image's adjustments, and the plugin's built-in mark. */
+    function MiniIconRow({ t, icon, iconStyle, limit, limits, onChoose, onAdjust }) {
+      const fileInput = useRef(null)
+      const [busy, setBusy] = useState(false)
+      const [error, setError] = useState(null)
+      const style = {
+        size: Number.isFinite(iconStyle?.size) ? iconStyle.size : MINI_ICON_STYLE_DEFAULT.size,
+        scale: Number.isFinite(iconStyle?.scale) ? iconStyle.scale : MINI_ICON_STYLE_DEFAULT.scale,
+        radius: Number.isFinite(iconStyle?.radius) ? iconStyle.radius : MINI_ICON_STYLE_DEFAULT.radius,
+      }
+      const choose = async (image) => {
+        setBusy(true)
+        setError(null)
+        try {
+          await onChoose(image)
+        } catch (failure) {
+          setError(failure.message || String(failure))
+        } finally {
+          setBusy(false)
+        }
+      }
+      const take = async (file) => {
+        if (!file) return
+        setError(null)
+        if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
+          setError(t('toolbar.icon.badType'))
+          return
+        }
+        if (file.size > limit) {
+          setError(fill(t('toolbar.icon.tooLarge'), { size: limit / (1024 * 1024) }))
+          return
+        }
+        try {
+          await choose(await readImage(file))
+        } catch (failure) {
+          setError(failure?.message || String(failure))
+        }
+      }
+      const fields = [
+        { key: 'size', limit: 'miniIconSize', step: 1, unit: 'px' },
+        { key: 'scale', limit: 'miniIconScale', step: 5, unit: '%' },
+        { key: 'radius', limit: 'miniIconRadius', step: 1, unit: 'px' },
+      ]
+      const adjust = (patch) => {
+        const next = { ...style, ...patch }
+        const max = miniIconRadiusMax(next.size)
+        if (next.radius > max) onAdjust({ ...patch, radius: max })
+        else onAdjust(patch)
+      }
+      // The preview is 1:1 with the toolbar: the configured mini button around a 20 px mark,
+      // inside the 3 px outer padding and configured radius.
+      const shownStyle = icon ? style : MINI_ICON_STYLE_DEFAULT
+      const previewStyle = { borderRadius: shownStyle.radius }
+      return h(React.Fragment, null,
+        h(Row, {
+          label: t('toolbar.icon'),
+          hint: error ? h('span', { className: 'dss-invalid', role: 'alert' }, error) : t('toolbar.icon.hint'),
+        }, h('div', { className: 'dss-mini-control' },
+          h('span', { className: 'dss-mini-preview', 'aria-hidden': true, style: previewStyle },
+            h('span', { className: 'dss-mini-preview-button', style: { width: shownStyle.size, height: shownStyle.size } },
+            icon
+              ? h('img', {
+                src: icon, alt: '',
+                style: { transform: `scale(${style.scale / 100})` },
+              })
+              : h(MiniBrand, { size: 20 }))),
+          h('button', { type: 'button', className: 'dss-button', disabled: busy, onClick: () => fileInput.current?.click() }, t('toolbar.icon.choose')),
+          icon ? h('button', { type: 'button', className: 'dss-button quiet', disabled: busy, onClick: () => { void choose(null) } }, t('toolbar.icon.reset')) : null,
+          h('input', {
+            ref: fileInput, type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', style: { display: 'none' },
+            onChange: (event) => { void take(event.target.files?.[0]); event.target.value = '' },
+          }))),
+        icon ? h('div', { className: 'dss-mini-editor' },
+          h('div', { className: 'dss-mini-editor-title' }, t('toolbar.icon.adjust')),
+          h('div', { className: 'dss-mini-editor-hint' }, t('toolbar.icon.adjustHint')),
+          h('div', { className: 'dss-mini-grid' }, fields.map((field) => {
+            const range = limits?.[field.limit] ?? MINI_ICON_RANGES[field.key]
+            const max = field.key === 'radius' ? miniIconRadiusMax(style.size) : range.max
+            const label = t(`toolbar.icon.${field.key}`)
+            const value = style[field.key]
+            return h('label', { key: field.key, className: 'dss-mini-field' },
+              h('span', { className: 'dss-mini-field-head' },
+                h('span', null, label),
+                h('span', null, field.unit === '%' ? `${value}%` : `${value} px`)),
+              h('input', {
+                type: 'range', className: 'dss-mini-range', min: range.min, max, step: field.step, value,
+                'aria-label': label, onChange: (event) => adjust({ [field.key]: Number(event.target.value) }),
+              }))
+          }))) : null)
     }
 
     function ShotActionEditor({ t, catalog, limits, mac, initial, onSave, onCancel, prepare }) {
@@ -1156,7 +1302,7 @@ window.__ModuleLoader__.load({
     const PERIODS = ['today', 'week', 'month', 'all']
 
     function UsagePanel({ t, usage, settings, catalog, onReset }) {
-      const [period, setPeriod] = useState('week')
+      const [period, setPeriod] = useState('today')
       if (!usage) return h('div', { className: 'dss-empty' }, t('usage.loading'))
       const locale = t('title') === zh.title ? 'zh' : 'en'
       const number = (value) => value.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')
@@ -1280,6 +1426,7 @@ window.__ModuleLoader__.load({
         }
         // Changes made elsewhere (e.g. "disable in this app") arrive here; fields being edited locally win.
         if (event === 'settings') setState((current) => (current ? { ...current, settings: { ...data, ...pending.current } } : current))
+        if (event === 'icon') setState((current) => (current ? { ...current, miniIcon: data } : current))
         if (event === 'usage') setUsage(data)
       }), [load, loadModels, loadUsage])
 
@@ -1308,6 +1455,24 @@ window.__ModuleLoader__.load({
         clearTimeout(timer.current)
         timer.current = setTimeout(() => { void flush() }, SAVE_DELAY_MS)
       }, [flush])
+
+      const chooseMiniIcon = async (image) => {
+        if (image === null) {
+          clearTimeout(timer.current)
+          await flush()
+        }
+        setSave({ phase: 'saving', error: null })
+        try {
+          const { settings: saved, miniIcon } = await request('/toolbar/icon', { method: 'PUT', body: JSON.stringify({ image }) })
+          setState((current) => ({ ...current, settings: { ...saved, ...pending.current }, miniIcon }))
+          setSave({ phase: 'saved', error: null })
+          clearTimeout(savedTimer.current)
+          savedTimer.current = setTimeout(() => setSave((current) => (current.phase === 'saved' ? { phase: 'idle', error: null } : current)), SAVED_NOTICE_MS)
+        } catch (error) {
+          setSave({ phase: 'error', error: error.message, action: true })
+          throw error
+        }
+      }
 
       // Tests run against the saved settings, so a change still waiting for the debounce goes first.
       const saveNow = useCallback(async () => {
@@ -1428,6 +1593,13 @@ window.__ModuleLoader__.load({
                   ['full', 'icons', 'mini'].map((style) => h('button', {
                     key: style, type: 'button', 'aria-pressed': String(settings.toolbarStyle === style), onClick: () => update({ toolbarStyle: style }),
                   }, t(`toolbar.style.${style}`))))),
+              settings.toolbarStyle === 'mini'
+                ? h(MiniIconRow, {
+                  t, icon: state.miniIcon, iconStyle: settings.miniIconStyle, limit: limits.miniIconBytes, limits,
+                  onChoose: chooseMiniIcon,
+                  onAdjust: (patch) => update({ miniIconStyle: { ...settings.miniIconStyle, ...patch } }),
+                })
+                : null,
               h(Row, { label: t('toolbar.trigger') },
                 h('select', { className: 'dss-select', value: settings.trigger, onChange: (event) => update({ trigger: event.target.value }) },
                   h('option', { value: 'auto' }, t('toolbar.trigger.auto')),

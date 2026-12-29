@@ -188,7 +188,7 @@ export async function createOverlay({ onMessage, log }) {
   }
 
   return {
-    /** @param {{ bar: object[], more: object[], style: 'full' | 'icons' | 'mini' }} toolbar Skills on the toolbar and in its menu, and how the toolbar is drawn. */
+    /** @param {{ bar: object[], more: object[], style: 'full' | 'icons' | 'mini', miniIcon?: string | null, miniIconStyle?: object | null }} toolbar Skills on the toolbar and in its menu, how the toolbar is drawn, and its custom mini icon and adjustments. */
     configure: (toolbar) => call('configure', toolbar),
     /** @param {Anchor} point In selection-hook coordinates. */
     showBar(point) {

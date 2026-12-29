@@ -1,7 +1,7 @@
 // The settings page from client.js, rendered with React in jsdom. Requests go through the real
 // HTTP handler and selection service in-process; only the worker, the LLM and the clock are fakes.
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -1078,6 +1078,133 @@ describe('saving settings', () => {
     assert.equal(page.row(page.t('toolbar.size')), undefined)
   })
 
+  test('the mini icon row appears with the mini style and offers a local image picker', async () => {
+    const page = await openPage()
+    assert.equal(page.row(page.t('toolbar.icon')), undefined)
+    await page.click(page.button(page.t('toolbar.style.mini'), page.row(page.t('toolbar.style'))))
+    const row = page.row(page.t('toolbar.icon'))
+    assert.ok(row)
+    assert.ok(page.button(page.t('toolbar.icon.choose'), row))
+    assert.equal(page.button(page.t('toolbar.icon.reset'), row), undefined, 'there is no custom icon to reset yet')
+    assert.equal(page.$('input[type="file"]', row).accept, 'image/png,image/jpeg,image/webp,image/gif')
+    const preview = page.$('.dss-mini-preview', row)
+    assert.equal(preview.tagName, 'SPAN')
+    assert.equal(preview.querySelector('svg').getAttribute('viewBox'), '5 5 26 26', 'the default mini-toolbar mark is shown')
+    assert.equal(page.$('.dss-mini-editor'), null, 'there is nothing to adjust until an image is chosen')
+  })
+
+  test('the default mark keeps its default outer spacing and radius when old custom values remain', async () => {
+    const page = await openPage({
+      settings: {
+        toolbarStyle: 'mini',
+        miniIcon: 'mini-icon.png',
+        miniIconStyle: { size: 42, scale: 150, radius: 0 },
+      },
+    })
+    const row = page.row(page.t('toolbar.icon'))
+    const preview = page.$('.dss-mini-preview', row)
+    assert.equal(preview.querySelector('svg').getAttribute('viewBox'), '5 5 26 26')
+    assert.equal(preview.style.borderRadius, '10px')
+    assert.equal(page.$('.dss-mini-preview-button', row).style.width, '30px')
+    assert.equal(preview.querySelector('svg').getAttribute('width'), '20')
+    assert.equal(page.$('.dss-mini-editor'), null)
+  })
+
+  test('a chosen image is copied by the Host, previewed, and can return to the default', async () => {
+    const page = await openPage({ settings: { toolbarStyle: 'mini' } })
+    const row = () => page.row(page.t('toolbar.icon'))
+    const input = page.$('input[type="file"]', row())
+    const image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+    const Reader = window.FileReader
+    window.FileReader = class {
+      readAsDataURL() {
+        this.result = image
+        this.onload()
+      }
+    }
+    try {
+      Object.defineProperty(input, 'files', { value: [{ type: 'image/png', size: 68 }], configurable: true })
+      await page.step(() => input.dispatchEvent(new window.Event('change', { bubbles: true })))
+    } finally {
+      window.FileReader = Reader
+    }
+    assert.deepEqual(page.requests('PUT', '/toolbar/icon').map((request) => request.body), [{ image }])
+    assert.equal(page.hostSettings().miniIcon, 'mini-icon.png')
+    assert.equal(existsSync(join(page.dataDir, 'mini-icon.png')), true, 'the image was copied into the plugin data')
+    assert.equal(page.$('.dss-mini-preview img', row()).getAttribute('src'), image)
+    assert.equal(page.$('.dss-invalid', row()), null)
+    assert.equal(page.statusText(), page.t('status.saved'))
+
+    await page.click(page.button(page.t('toolbar.icon.reset'), row()))
+    assert.deepEqual(page.requests('PUT', '/toolbar/icon').at(-1).body, { image: null })
+    assert.equal(page.hostSettings().miniIcon, '')
+    assert.equal(page.$('.dss-mini-preview', row()).tagName, 'SPAN', 'the built-in mark is shown again')
+    assert.equal(page.$('.dss-mini-preview', row()).querySelector('svg').getAttribute('viewBox'), '5 5 26 26')
+    assert.equal(page.button(page.t('toolbar.icon.reset'), row()), undefined)
+    assert.equal(existsSync(join(page.dataDir, 'mini-icon.png')), false)
+  })
+
+  test('custom mini icon adjustments are previewed, saved, and cleared by Reset', async () => {
+    const image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+    const page = await openPage({
+      settings: { toolbarStyle: 'mini' },
+      before: (host) => { host.service.setToolbarIcon({ image }) },
+    })
+    const row = () => page.row(page.t('toolbar.icon'))
+    const editor = () => page.$('.dss-mini-editor')
+    const control = (key) => page.$(`input[aria-label="${page.t(`toolbar.icon.${key}`)}"]`, editor())
+    const preview = () => page.$('.dss-mini-preview', row())
+    const imageNode = () => page.$('img', preview())
+    assert.ok(editor())
+    assert.equal(control('size').value, '30')
+    assert.equal(control('scale').value, '100')
+    assert.equal(control('radius').value, '10')
+    assert.equal(page.$$('.dss-mini-range', editor()).length, 3, 'only size, zoom and radius can be adjusted')
+
+    await page.type(control('size'), '42')
+    assert.equal(control('radius').max, '24', 'the maximum radius follows the button size')
+    await page.type(control('scale'), '150')
+    await page.type(control('radius'), '15')
+    assert.equal(imageNode().style.transform, 'scale(1.5)')
+    assert.equal(window.getComputedStyle(imageNode()).width, '20px', 'the preview uses the toolbar icon size')
+    assert.equal(page.$('.dss-mini-preview-button', row()).style.width, '42px', 'size is applied to the mini button')
+    assert.equal(page.$('.dss-mini-preview-button', row()).style.height, '42px')
+    assert.equal(preview().style.borderRadius, '15px', 'radius is applied to the outer preview card')
+    assert.deepEqual(await page.save(), [{ miniIconStyle: { size: 42, scale: 150, radius: 15 } }])
+    assert.deepEqual(page.hostSettings().miniIconStyle, { size: 42, scale: 150, radius: 15 })
+
+    // Reset also clears an adjustment still waiting for the save debounce.
+    await page.type(control('size'), '40')
+    await page.click(page.button(page.t('toolbar.icon.reset'), row()))
+    assert.deepEqual(page.hostSettings().miniIconStyle, { size: 30, scale: 100, radius: 10 })
+    assert.equal(editor(), null)
+    assert.equal(row().querySelector('.dss-mini-preview svg').getAttribute('viewBox'), '5 5 26 26')
+    await page.advance(400)
+    assert.deepEqual(page.hostSettings().miniIconStyle, { size: 30, scale: 100, radius: 10 })
+  })
+
+  test('unsupported or oversized image files are refused before upload', async () => {
+    const page = await openPage({ settings: { toolbarStyle: 'mini' } })
+    const row = () => page.row(page.t('toolbar.icon'))
+    const input = page.$('input[type="file"]', row())
+    Object.defineProperty(input, 'files', { value: [{ type: 'image/svg+xml', size: 10 }], configurable: true })
+    await page.step(() => input.dispatchEvent(new window.Event('change', { bubbles: true })))
+    assert.equal(page.$('.dss-invalid', row()).textContent, page.t('toolbar.icon.badType'))
+
+    Object.defineProperty(input, 'files', { value: [{ type: 'image/png', size: LIMITS.miniIconBytes + 1 }], configurable: true })
+    await page.step(() => input.dispatchEvent(new window.Event('change', { bubbles: true })))
+    assert.equal(page.$('.dss-invalid', row()).textContent, fill(page.t('toolbar.icon.tooLarge'), { size: 2 }))
+    assert.deepEqual(page.requests('PUT', '/toolbar/icon'), [])
+  })
+
+  test('the tabs stick to the top of the settings scroll area, not below the window clearance', async () => {
+    const page = await openPage()
+    const rule = /\.dss-tabs \{[^}]*\}/.exec(page.$('style').textContent)?.[0]
+    assert.match(rule, /position: sticky/)
+    assert.match(rule, /top: 0;/)
+    assert.doesNotMatch(rule, /frame-top-clearance/)
+  })
+
   test('number fields round and clamp to the limits the Host reports', async () => {
     const page = await openPage()
     const size = () => page.control(page.t('toolbar.size'))
@@ -1498,9 +1625,9 @@ describe('usage', () => {
     await page.click(page.$('#dss-tab-usage'))
     assert.deepEqual(tiles(page).map(([label]) => label), ['usage.requests', 'usage.input', 'usage.output', 'usage.cacheRead', 'usage.reasoning'].map(page.t))
     const period = (id) => page.$$('.dss-segmented button').find((button) => button.textContent === page.t(`usage.period.${id}`))
-    assert.equal(period('week').getAttribute('aria-pressed'), 'true')
-    await page.click(period('today'))
     assert.equal(period('today').getAttribute('aria-pressed'), 'true')
+    await page.click(period('week'))
+    assert.equal(period('week').getAttribute('aria-pressed'), 'true')
     assert.equal(tiles(page)[0][1], '1')
   })
 

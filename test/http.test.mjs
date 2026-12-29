@@ -72,6 +72,30 @@ describe('HTTP API', () => {
     assert.deepEqual(res.json, { settings: { saved: { enabled: false } } })
   })
 
+  test('saves a mini icon upload and clears it', async () => {
+    const received = []
+    const service = fakeService({
+      setToolbarIcon: (input) => {
+        received.push(input)
+        return { settings: { miniIcon: input.image ? 'mini-icon.png' : '' }, miniIcon: input.image }
+      },
+    })
+    const image = 'data:image/png;base64,iVBORw0KGgo='
+    const uploaded = await call(service, {
+      method: 'PUT', url: '/dsh-selection/api/toolbar/icon', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ image }),
+    })
+    assert.equal(uploaded.status, 200)
+    assert.equal(uploaded.json.settings.miniIcon, 'mini-icon.png')
+    assert.equal(uploaded.json.miniIcon, image)
+    const cleared = await call(service, {
+      method: 'PUT', url: '/dsh-selection/api/toolbar/icon', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ image: null }),
+    })
+    assert.deepEqual(cleared.json, { settings: { miniIcon: '' }, miniIcon: null })
+    assert.deepEqual(received, [{ image }, { image: null }])
+  })
+
   test('bad input is a 400, unknown paths a 404, failures a 500', async () => {
     const json = { 'content-type': 'application/json' }
     assert.equal((await call(fakeService(), { method: 'PUT', url: '/dsh-selection/api/settings', headers: json, body: '{oops' })).status, 400)

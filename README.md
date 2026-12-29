@@ -14,6 +14,7 @@
 - **Answers stream in place**, with a box underneath for follow-ups that keep the context ("more formal", "give an example").
 - **Custom instructions**: one instruction makes a new skill — give it a name, pick an icon, write what it should do, and it becomes a button of its own.
 - It never takes focus and floats above full-screen apps; the mini mode shrinks it to a single icon.
+- **Make the mini toolbar yours**: choose a local PNG, JPEG, WebP or GIF as its icon; it is copied into the plugin data directory. Adjust the mini button's size, the image zoom and the corner radius (capped at half the outer height); Reset restores the built-in mark.
 
 ## Screenshot: capture, then ask
 
@@ -102,7 +103,7 @@ Open **Selection + Screenshot** in DSH's sidebar. Changes are saved and applied 
 
 | Tab | What it holds |
 | --- | --- |
-| Selection | On/off; toolbar style (full or mini) and when it appears (on every selection, or only while ⌥ / Alt is held); the skills' order, switches and custom skills; copying as a fallback when a selection cannot be read, the most characters sent, the search engine; apps where it never appears. |
+| Selection | On/off; toolbar style (full, icons only or mini), a custom mini icon copied from a local PNG, JPEG, WebP or GIF image (with mini button size, image zoom and corner radius adjustments), and when it appears (on every selection, or only while ⌥ / Alt is held); the skills' order, switches and custom skills; copying as a fallback when a selection cannot be read, the most characters sent, the search engine; apps where it never appears. |
 | Screenshot | On/off; the shortcut (⌥D / Alt+D by default, with a note when another app holds it or it matches a system shortcut); the save folder (the desktop by default); the screenshot AI actions' order, switches and custom actions (up to 12, each tried on an image before saving). |
 | Models & language | Your language, the translation direction and the answer language, shared by both; the text model (DeepSeek Flash first by default) and the image model, each with a test button. |
 | Usage | Requests and tokens per day, model and skill; numbers only, kept for 90 days. |
