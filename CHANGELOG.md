@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.6 (2026-12-29)
+
+- Selection recovers after the capture process exits: queued selections while the hook is suspended are ignored, and a restarted toolbar stays suspended during capture.
+- Model requests are bounded and cancelable: model discovery times out per provider while keeping healthy routes, cancellation detaches blocked listings, stream cleanup never blocks the panel, `max-tokens` replies report `TRUNCATED`, and failed or truncated replies stay out of follow-up history.
+- An explicitly selected text model is no longer silently replaced when unavailable: it reports `MODEL_UNAVAILABLE`, while Auto mode still falls back.
+- Pinned answer panels stay open when text is selected in another window.
+- Windows toolbar placement and click mapping use the destination monitor's DPI and work area, with native Win32 placement covered by tests.
+- Added an "Icons only" toolbar style (`toolbarStyle: 'icons'`) alongside full and mini, with icon buttons, localized tooltips and labels, a 4-column overflow grid, and settings support.
+
 ## 0.3.5 (2026-12-28)
 
 - Supports DSH 0.4.0-rc.1: the compatibility range is now `^0.4.0-rc.1`, and the README requirement matches.
