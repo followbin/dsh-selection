@@ -71,7 +71,7 @@ describe('plugin entry', () => {
   })
 
   test('the plugin icon, the sidebar entry and the mini toolbar draw the same mark', () => {
-    const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
+    const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
     assert.equal(read('icon.svg'), `${brandIcon('dsh-selection')}\n`)
     assert.ok(read('client.js').includes(`const SIDEBAR_ICON = '${BRAND_LINE}'`))
   })

@@ -153,7 +153,7 @@ To run your checkout inside DSH, quit DSH and link the folder in. After that, ch
 
 | Command | What it does |
 | --- | --- |
-| `pnpm test` | Unit tests: the Host, the rules both background processes follow, and the toolbar and settings pages (in jsdom). Any Node 20 or later. |
+| `pnpm test` | Unit tests: the Host, the rules both background processes follow, and the toolbar and settings pages (in jsdom). Node 24 or later. |
 | `pnpm selftest` | Opens the real toolbar, menu and answer panels, checks the native window state and layout, and that the front app never changed. Add `--interactive` to click around for 20 seconds. |
 | `pnpm dev` | Runs the real toolbar outside DSH with a demo model; settings go to `~/.dsh/selection-dev`. |
 | `pnpm screenshots` | Redraws the images and animations in `docs/images/` from the real pages with sample content (the install screenshots are taken by hand). Add `zh` / `en` for one language, `selection` / `capture` for one part. Needs Google Chrome and ffmpeg. |

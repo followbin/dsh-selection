@@ -153,7 +153,7 @@ env ELECTRON_RUN_AS_NODE=1 "/Applications/DeepSeek Harness.app/Contents/MacOS/De
 
 | 命令 | 作用 |
 | --- | --- |
-| `pnpm test` | 单元测试：Host、两个后台进程的行为规则、工具栏页面和设置页（跑在 jsdom 里）。Node 20 及以上即可。 |
+| `pnpm test` | 单元测试：Host、两个后台进程的行为规则、工具栏页面和设置页（跑在 jsdom 里）。需要 Node 24 及以上。 |
 | `pnpm selftest` | 打开真实的工具栏、菜单和结果面板，检查原生窗口状态和布局，并确认前台应用始终没变。加 `--interactive` 可以手动点 20 秒。 |
 | `pnpm dev` | 不经过 DSH、用演示模型运行真实的工具栏，设置存在 `~/.dsh/selection-dev`。 |
 | `pnpm screenshots` | 用真实页面和示例内容重新生成 `docs/images/` 里的图片和动图（安装步骤的截图是手工截的）。加 `zh` / `en` 只生成一种语言，加 `selection` / `capture` 只生成划词或截图部分。需要 Google Chrome 和 ffmpeg。 |
