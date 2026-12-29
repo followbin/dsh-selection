@@ -50,6 +50,7 @@
 
   const els = {
     bar: $('.bar'),
+    stage: $('.stage'),
     barSkills: $('.bar-skills'),
     more: $('.more-button'),
     mini: $('.mini-button'),
@@ -71,6 +72,15 @@
     send: $('.composer .send'),
     panelBody: $('.panel-body'),
   }
+  const basePadding = (() => {
+    const computed = getComputedStyle(body)
+    return {
+      top: parseFloat(computed.paddingTop),
+      right: parseFloat(computed.paddingRight),
+      bottom: parseFloat(computed.paddingBottom),
+      left: parseFloat(computed.paddingLeft),
+    }
+  })()
 
   // Static labels, again whenever the language changes.
   function applyStaticStrings() {
@@ -144,6 +154,8 @@
   let hovered = null
   /** The element that actually carries the hover colour (the outer bar in mini mode). */
   let hoveredArea = null
+  /** Screen room supplied by the overlay before a menu is measured and placed. */
+  let menuSpace = null
 
   function drawButton(button, glyph, label) {
     button.innerHTML = icon(glyph)
@@ -197,15 +209,77 @@
   function setMenu(open) {
     stopHoverTimers()
     if (open) {
-      const bar = $('.bar')
-      const button = style === 'mini' ? els.mini : els.more
-      els.menu.style.left = `${bar.offsetLeft + button.offsetLeft - 6}px`
-      els.menu.style.top = `${bar.offsetTop + bar.offsetHeight + 6}px`
+      if (body.dataset.menu !== 'open') positionMenu()
+    } else {
+      resetMenuPlacement()
     }
     body.dataset.menu = open ? 'open' : 'closed'
     els.more.setAttribute('aria-expanded', String(open && style !== 'mini'))
     els.mini.setAttribute('aria-expanded', String(open && style === 'mini'))
     queueSize()
+  }
+
+  function measureMenu() {
+    const display = els.menu.style.display
+    const visibility = els.menu.style.visibility
+    els.menu.style.display = 'block'
+    els.menu.style.visibility = 'hidden'
+    const rect = els.menu.getBoundingClientRect()
+    els.menu.style.display = display
+    els.menu.style.visibility = visibility
+    return { width: rect.width, height: rect.height }
+  }
+
+  function resetMenuPlacement() {
+    body.style.removeProperty('padding-top')
+    body.style.removeProperty('padding-left')
+    els.menu.style.removeProperty('max-height')
+    els.menu.style.removeProperty('overflow-y')
+  }
+
+  function positionMenu() {
+    resetMenuPlacement()
+    const button = style === 'mini' ? els.mini : els.more
+    const barRect = els.bar.getBoundingClientRect()
+    const buttonRect = button.getBoundingClientRect()
+    const stageRect = els.stage.getBoundingClientRect()
+    const menuSize = measureMenu()
+    let left = buttonRect.left - stageRect.left - 6
+    let top = barRect.bottom - stageRect.top + 6
+    if (menuSpace && menuSize.width > 0 && menuSize.height > 0) {
+      const gap = 6
+      const { origin, safe } = menuSpace
+      const barTop = origin.y + barRect.top
+      const barBottom = origin.y + barRect.bottom
+      const belowTop = barBottom + gap
+      const aboveTop = barTop - gap - menuSize.height
+      const fitsBelow = belowTop + menuSize.height <= safe.bottom + 0.5
+      const fitsAbove = aboveTop >= safe.top - 0.5
+      const above = !fitsBelow && (fitsAbove || barTop - safe.top > safe.bottom - barBottom)
+      let topScreen = above ? aboveTop : belowTop
+      let maxHeight = null
+      if (!fitsBelow && !fitsAbove) {
+        maxHeight = Math.max(0, Math.floor(above ? barTop - gap - safe.top : safe.bottom - belowTop))
+        if (above) topScreen = safe.top
+      }
+      const preferredLeft = origin.x + buttonRect.left - gap
+      const maxLeft = Math.max(safe.left, safe.right - menuSize.width)
+      const leftScreen = Math.min(Math.max(preferredLeft, safe.left), maxLeft)
+      left = leftScreen - (origin.x + stageRect.left)
+      top = topScreen - (origin.y + stageRect.top)
+      const extraLeft = Math.max(0, -left)
+      const extraTop = Math.max(0, -top)
+      if (extraLeft) body.style.paddingLeft = `${basePadding.left + extraLeft}px`
+      else body.style.removeProperty('padding-left')
+      if (extraTop) body.style.paddingTop = `${basePadding.top + extraTop}px`
+      else body.style.removeProperty('padding-top')
+      if (maxHeight !== null) {
+        els.menu.style.maxHeight = `${maxHeight}px`
+        els.menu.style.overflowY = 'auto'
+      }
+    }
+    els.menu.style.left = `${left}px`
+    els.menu.style.top = `${top}px`
   }
 
   // Whether the reader is at the end of the conversation. New text keeps the end in view until they
@@ -257,6 +331,9 @@
   }
 
   window.bar = {
+    setMenuSpace(space) {
+      menuSpace = space && space.origin && space.safe ? space : null
+    },
     configure(next) {
       if ((next.locale === 'zh' || next.locale === 'en') && next.locale !== locale) {
         locale = next.locale
@@ -298,6 +375,7 @@
     },
     showPanel({ skill, text, app, languages, translateTarget }) {
       clearHover()
+      resetMenuPlacement()
       body.dataset.mode = 'panel'
       body.dataset.menu = 'closed'
       body.dataset.kind = skill.kind === 'ask' ? 'ask' : skill.id === 'translate' ? 'translate' : 'prompt'
@@ -429,6 +507,7 @@
     reset() {
       stopHoverTimers()
       clearHover()
+      resetMenuPlacement()
       body.dataset.mode = 'hidden'
       body.dataset.menu = 'closed'
       if (document.activeElement) document.activeElement.blur()
@@ -473,10 +552,6 @@
 
   // Report the window size the visible cards need, which card the window is anchored on, and every
   // clickable card so clicks on the transparent margin fall through to the app underneath.
-  const padding = (() => {
-    const style = getComputedStyle(body)
-    return { right: parseFloat(style.paddingRight), bottom: parseFloat(style.paddingBottom) }
-  })()
   let sizeQueued = false
   // Batched per task; reading layout synchronously forces it even when nothing is being painted.
   function queueSize() {
@@ -492,8 +567,8 @@
       post({
         type: 'size',
         mode,
-        width: Math.ceil(Math.max(...rects.map((rect) => rect.right)) + padding.right),
-        height: Math.ceil(Math.max(...rects.map((rect) => rect.bottom)) + padding.bottom),
+        width: Math.ceil(Math.max(...rects.map((rect) => rect.right)) + basePadding.right),
+        height: Math.ceil(Math.max(...rects.map((rect) => rect.bottom)) + basePadding.bottom),
         primary: asRect(rects[0]),
         hits: rects.map(asRect),
       })

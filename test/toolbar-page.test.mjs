@@ -1296,6 +1296,34 @@ describe('size reports', () => {
   })
 })
 
+describe('menu placement at screen edges', () => {
+  const mockBar = (page, { menuHeight = 200 } = {}) => {
+    placeCard(page, '.stage', { x: 18, y: 12, width: 0, height: 0 })
+    placeCard(page, '.bar', { x: 18, y: 12, width: 36, height: 36 })
+    placeCard(page, '.mini-button', { x: 21, y: 15, width: 30, height: 30 })
+    placeCard(page, '.menu', { x: 0, y: 0, width: 190, height: menuHeight })
+  }
+
+  test('a menu near the bottom-right corner opens above and shifts inside the screen without moving the bar', async () => {
+    const page = loadPage()
+    await openToolbar(page, { ...TOOLBAR, style: 'mini' })
+    mockBar(page)
+    page.bar.setMenuSpace({
+      origin: { x: 1400, y: 850 },
+      safe: { left: 6, top: 6, right: 1464, bottom: 950 },
+    })
+    page.bar.setMenu(true)
+    assert.equal(page.$('.menu').style.top, '-206px', 'the menu opens above the bar')
+    assert.equal(page.$('.menu').style.left, '-144px', 'the menu moves left to stay on screen')
+    assert.equal(page.body.style.paddingTop, '218px', 'the window gains space above the anchored bar')
+    assert.equal(page.body.style.paddingLeft, '162px', 'the window gains space left of the anchored bar')
+
+    page.bar.setMenu(false)
+    assert.equal(page.body.style.getPropertyValue('padding-top'), '')
+    assert.equal(page.body.style.getPropertyValue('padding-left'), '')
+  })
+})
+
 describe('drag and drop', () => {
   test('dragging a link or file over the page cannot navigate it', async () => {
     const page = loadPage()

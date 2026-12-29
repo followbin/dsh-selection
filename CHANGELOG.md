@@ -4,6 +4,7 @@
 
 - Selection settings: the tabs now stick to the top of the scroll area instead of leaving the window-clearance strip above them.
 - Mini toolbar: choose a local PNG, JPEG, WebP or GIF image as its icon. The image is copied into the plugin data directory; the mini button's size, the image zoom and the corner radius can be adjusted in the settings. The radius maximum follows the button size so every value remains visible. Reset restores the built-in mark and default adjustments. The preview matches the actual toolbar size, and hover/open-menu highlights cover the whole outer card with an opaque tint.
+- The toolbar menu is measured before it opens. Near a screen edge it flips above or shifts sideways so the mini button stays put while the pointer moves into the menu.
 - Usage opens on Today by default.
 
 ## 0.3.6 (2026-12-29)

@@ -15,6 +15,7 @@
 - **Custom instructions**: one instruction makes a new skill — give it a name, pick an icon, write what it should do, and it becomes a button of its own.
 - It never takes focus and floats above full-screen apps; the mini mode shrinks it to a single icon.
 - **Make the mini toolbar yours**: choose a local PNG, JPEG, WebP or GIF as its icon; it is copied into the plugin data directory. Adjust the mini button's size, the image zoom and the corner radius (capped at half the outer height); Reset restores the built-in mark.
+- **Menus stay on screen**: near a display edge, the toolbar measures the menu before opening it and flips above or shifts sideways without moving the toolbar.
 
 ## Screenshot: capture, then ask
 

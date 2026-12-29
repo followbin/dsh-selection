@@ -1,7 +1,7 @@
 // Where the overlay window goes. No native code: overlay.mjs supplies the selection, the page's card
 // layout and the screen, all in the same top-left-origin points.
 
-const SCREEN_INSET = 6
+export const SCREEN_INSET = 6
 // With selection bounds the anchor is the selection's bottom edge; with only the mouse position it is
 // roughly mid-line, so keep half a line more distance.
 const GAP_PRECISE = 8
